@@ -84,6 +84,30 @@ function notice(value: string | undefined): string | null {
   }
 }
 
+function editOkNotice(query: {
+  ok?: string;
+  old?: string;
+  new?: string;
+  n?: string;
+  fixer?: string;
+}): string | null {
+  if (query.ok !== "edit") return null;
+  const oldTime = (query.old ?? "").trim() || "?";
+  const newTime = (query.new ?? "").trim() || "?";
+  const moved = Number(query.n ?? "0");
+  const count = Number.isFinite(moved) ? Math.max(0, Math.trunc(moved)) : 0;
+  const diaryWord = count === 1 ? "diary" : "diaries";
+  let message = `Curtain moved from ${oldTime} to ${newTime}. ${count} player ${diaryWord} moved.`;
+  if (count === 0) {
+    message += " No player diary had this curtain — catalogue only.";
+  }
+  if (query.fixer === "1") {
+    message +=
+      " Fixer show — please tell the Fixer (automatic notice comes later).";
+  }
+  return message;
+}
+
 function errorNotice(value: string | undefined): string | null {
   switch (value) {
     case "refresh":
@@ -96,6 +120,24 @@ function errorNotice(value: string | undefined): string | null {
       return "Could not restore that curtain.";
     case "confirm":
       return "Could not confirm this month.";
+    case "edit_missing":
+      return "Edit time isn't switched on for this database yet — nothing was changed.";
+    case "edit_past":
+      return "That time is already in the past";
+    case "edit_clash":
+      return "Another curtain is already at that time";
+    case "edit_draft":
+      return "The Fixer has an unpublished draft for this curtain — ask them to publish or discard it first";
+    case "edit_dep":
+      return "A dep would be double-booked — sort that first";
+    case "edit_unchanged":
+      return "Nothing changed — same time";
+    case "edit_bad_time":
+      return "Enter the new time as HH:MM (24-hour).";
+    case "edit_suppressed":
+      return "That curtain is removed — restore it or pick a live one.";
+    case "edit_fail":
+      return "Edit time failed — nothing was changed.";
     default:
       return null;
   }
@@ -153,6 +195,7 @@ function CalendarGrid({
                   curtainId={curtain.id}
                   startsAt={curtain.starts_at}
                   locked={isAdminLocked(curtain)}
+                  isFuture={new Date(curtain.starts_at).getTime() > Date.now()}
                   returnMonth={yearMonth}
                   returnVenue={venueId}
                 />
@@ -175,7 +218,17 @@ export default async function AdminShowPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ month?: string; venue?: string; ok?: string; error?: string }>;
+  searchParams: Promise<{
+    month?: string;
+    venue?: string;
+    ok?: string;
+    error?: string;
+    old?: string;
+    new?: string;
+    n?: string;
+    fixer?: string;
+    detail?: string;
+  }>;
 }) {
   await requireAdminAccess();
 
@@ -392,15 +445,18 @@ export default async function AdminShowPage({
         </div>
       </header>
 
-      {notice(query.ok) ? (
+      {editOkNotice(query) || notice(query.ok) ? (
         <p className="admin-banner ok" role="status">
-          {notice(query.ok)}
+          {editOkNotice(query) ?? notice(query.ok)}
         </p>
       ) : null}
       {errorNotice(query.error) ? (
-        <p className="admin-banner error" role="alert">
-          {errorNotice(query.error)}
-        </p>
+        <div className="admin-banner error" role="alert">
+          <p>{errorNotice(query.error)}</p>
+          {query.detail?.trim() ? (
+            <p className="admin-banner-detail">{query.detail.trim()}</p>
+          ) : null}
+        </div>
       ) : null}
 
       {touring ? <TourStops productionId={production.id} runs={venueRuns} /> : null}

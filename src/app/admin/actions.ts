@@ -12,6 +12,7 @@ import {
 import {
   addCurtain,
   confirmCatalogMonth,
+  editCurtainTime,
   getProduction,
   listPerformances,
   refreshProduction,
@@ -19,6 +20,7 @@ import {
   suppressCurtain,
   type RefreshShowResult,
 } from "@/lib/admin/catalog";
+import { formatLondonTime } from "@/lib/admin/london";
 import {
   isReviewSchemaMissing,
   setCatalogArchived,
@@ -37,7 +39,7 @@ import {
   tourIsRechecking,
   updateVenueDetails,
 } from "@/lib/admin/coverage";
-import { plainAdminError } from "@/lib/admin/schema";
+import { errorCode, errorText, isMissingSchema, plainAdminError } from "@/lib/admin/schema";
 import { safeAdminPath } from "@/lib/admin/safe-path";
 import { adminCookieName, isAllowedAdminEmail } from "@/lib/admin/session";
 import { createAdminSupabaseServerClient } from "@/lib/admin/supabase/server";
@@ -143,14 +145,71 @@ function showPagePath(
   productionId: string,
   flag: { ok?: string; error?: string },
   keep: { month?: string; venue?: string } = {},
+  extra: Record<string, string> = {},
 ): string {
   const params = new URLSearchParams();
   if (keep.month && /^\d{4}-\d{2}$/.test(keep.month)) params.set("month", keep.month);
   if (keep.venue && keep.venue.length <= 200) params.set("venue", keep.venue);
   if (flag.ok) params.set("ok", flag.ok);
   if (flag.error) params.set("error", flag.error);
+  for (const [key, value] of Object.entries(extra)) {
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.length > 240) continue;
+    params.set(key, trimmed);
+  }
   return `/admin/shows/${productionId}?${params.toString()}`;
 }
+
+const EDIT_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Map admin_edit_curtain_time refusals to short query keys for the banner. */
+function editCurtainErrorFlag(error: unknown): {
+  error: string;
+  detail?: string;
+} {
+  const code = errorCode(error);
+  const message = errorText(error);
+  const lower = message.toLowerCase();
+  if (
+    isMissingSchema(error) ||
+    code === "42883" ||
+    code === "pgrst202" ||
+    lower.includes("could not find the function") ||
+    (lower.includes("admin_edit_curtain_time") && lower.includes("does not exist"))
+  ) {
+    return { error: "edit_missing" };
+  }
+  if (lower.includes("unchanged") || lower.includes("nothing to edit")) {
+    return { error: "edit_unchanged" };
+  }
+  if (lower.includes("already in the past") || lower.includes("in the past")) {
+    return { error: "edit_past" };
+  }
+  if (lower.includes("suppressed")) {
+    return { error: "edit_suppressed" };
+  }
+  if (lower.includes("open fixer draft")) {
+    return { error: "edit_draft" };
+  }
+  if (lower.includes("dep clash")) {
+    return { error: "edit_dep" };
+  }
+  if (
+    lower.includes("another live catalogue") ||
+    lower.includes("diary clash") ||
+    lower.includes("already has")
+  ) {
+    return { error: "edit_clash" };
+  }
+  if (lower.includes("bad time")) {
+    return { error: "edit_bad_time" };
+  }
+  const detail = message.trim().slice(0, 200);
+  return detail
+    ? { error: "edit_fail", detail }
+    : { error: "edit_fail" };
+}
+
 
 export async function addCurtainAction(formData: FormData) {
   await requireAdminAccess();
@@ -200,6 +259,55 @@ export async function deleteCurtainAction(formData: FormData) {
     redirect(showPagePath(productionId, { error: "delete" }, keep));
   }
   redirect(showPagePath(productionId, { ok: "delete" }, keep));
+}
+
+export async function editCurtainTimeAction(formData: FormData) {
+  const { email } = await requireAdminAccess();
+  const productionId = String(formData.get("productionId") ?? "");
+  const curtainId = String(formData.get("curtainId") ?? "");
+  const rawTime = String(formData.get("newTime") ?? "").trim();
+  const match = /^([01]\d|2[0-3]):([0-5]\d)/.exec(rawTime);
+  const newTime = match ? `${match[1]}:${match[2]}` : rawTime;
+  const keep = {
+    month: String(formData.get("month") ?? "").trim(),
+    venue: String(formData.get("venue") ?? "").trim(),
+  };
+  if (!productionId || !curtainId) {
+    redirect("/admin");
+  }
+  if (!EDIT_TIME_RE.test(newTime)) {
+    redirect(showPagePath(productionId, { error: "edit_bad_time" }, keep));
+  }
+  try {
+    const result = await editCurtainTime(curtainId, newTime, email || "admin-site");
+    const shows = Array.isArray(result.shows) ? result.shows : [];
+    const fixer = shows.some((row) => row.is_fixer_owned);
+    const n = Number(result.diary_rows_moved);
+    redirect(
+      showPagePath(
+        productionId,
+        { ok: "edit" },
+        keep,
+        {
+          old: formatLondonTime(result.old_starts_at),
+          new: formatLondonTime(result.new_starts_at),
+          n: String(Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0),
+          ...(fixer ? { fixer: "1" } : {}),
+        },
+      ),
+    );
+  } catch (error) {
+    if (isNextRedirectError(error)) throw error;
+    const flag = editCurtainErrorFlag(error);
+    redirect(
+      showPagePath(
+        productionId,
+        { error: flag.error },
+        keep,
+        flag.detail ? { detail: flag.detail } : {},
+      ),
+    );
+  }
 }
 
 export async function restoreCurtainAction(formData: FormData) {

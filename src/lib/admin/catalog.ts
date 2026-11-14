@@ -515,6 +515,77 @@ export async function suppressCurtain(id: string): Promise<void> {
   );
 }
 
+/** One diary row moved by admin_edit_curtain_time / move_linked_diary_curtains. */
+export type EditCurtainTimeShow = {
+  show_id: string;
+  show_name: string;
+  performance_id: string;
+  outcome: string;
+  recheck_count: number;
+  is_fixer_owned: boolean;
+};
+
+export type EditCurtainTimeResult = {
+  catalog_performance_id: string;
+  production_id: string;
+  old_starts_at: string;
+  new_starts_at: string;
+  set_by: string | null;
+  diary_rows_moved: number;
+  shows: EditCurtainTimeShow[];
+};
+
+/** Typed PostgREST / Postgres error from Edit time (carries message + code). */
+export class AdminEditCurtainError extends Error {
+  code: string;
+  constructor(message: string, code = "") {
+    super(message);
+    this.name = "AdminEditCurtainError";
+    this.code = code;
+  }
+}
+
+/**
+ * Move one live catalogue curtain to a new HH:MM on the same local date.
+ * Service-role RPC; refuses past / clash / Fixer draft / dep double-book.
+ */
+export async function editCurtainTime(
+  id: string,
+  newTime: string,
+  setBy: string | null,
+): Promise<EditCurtainTimeResult> {
+  const response = await fetch(`${supabaseUrl()}/rest/v1/rpc/admin_edit_curtain_time`, {
+    method: "POST",
+    headers: restHeaders(true),
+    body: JSON.stringify({
+      p_catalog_performance_id: id,
+      p_new_time: newTime,
+      p_set_by: setBy,
+    }),
+    cache: "no-store",
+  });
+  const text = await response.text();
+  if (!response.ok) {
+    let message = text;
+    let code = "";
+    try {
+      const parsed = JSON.parse(text) as RestError & { code?: string; hint?: string };
+      message = parsed.message ?? parsed.error ?? parsed.hint ?? text;
+      code = parsed.code ?? "";
+    } catch {
+      /* keep text */
+    }
+    throw new AdminEditCurtainError(
+      message || `Request failed (${response.status})`,
+      code,
+    );
+  }
+  if (!text) {
+    throw new AdminEditCurtainError("Edit time returned an empty response.");
+  }
+  return JSON.parse(text) as EditCurtainTimeResult;
+}
+
 export async function restoreCurtain(id: string): Promise<void> {
   await rest<CatalogPerformance[]>(
     `catalog_performances?id=eq.${encodeURIComponent(id)}`,

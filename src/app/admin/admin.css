@@ -1467,6 +1467,55 @@
   font-size: 10px;
 }
 
+.admin-curtain-tools {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.admin-curtain-edit {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--action);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.admin-curtain-edit:hover,
+.admin-curtain-edit:focus-visible {
+  text-decoration: underline;
+}
+
+.admin-curtain-time-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 7.5rem;
+  padding: 1px 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--space-1);
+  background: var(--background);
+  color: inherit;
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.admin-banner-detail {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 /* Touring: venue list on the left, month on the right */
 .admin-tour-split {
   display: grid;
