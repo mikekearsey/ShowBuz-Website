@@ -4,11 +4,18 @@ import { AdminKindTabs } from "@/components/admin/AdminKindTabs";
 import { TourTimesStopCard } from "@/components/admin/TourTimesStopCard";
 import { requireAdminAccess } from "@/lib/admin/admin-access";
 import { loadCatalogReview } from "@/lib/admin/catalog-review";
-import { draftWaitingCount, getScheduleDraft } from "@/lib/admin/schedule-draft";
+import {
+  draftWaitingCount,
+  getScheduleDraft,
+  tourDraftEffectiveBoxes,
+  tourDraftWaitingStamps,
+  type TourDraftEffectiveBoxes,
+} from "@/lib/admin/schedule-draft";
 import {
   formatCurtainPreview,
   formatStopDateRange,
   loadTourTimesAttention,
+  type TourCurtainStamp,
 } from "@/lib/admin/tour-times";
 
 function venueLine(venueName: string, city: string): string {
@@ -66,6 +73,37 @@ export default async function AdminTourTimesPage() {
         : [],
     ),
   );
+  // T2: draft add clocks per waiting stop (waiting line).
+  // F1: draft-effective box source so a re-Save after reload keeps those adds.
+  const waitingDraftByRun = new Map<string, TourCurtainStamp[]>();
+  const waitingBoxByRun = new Map<string, TourDraftEffectiveBoxes>();
+  const needByRun = new Map(needs.map((stop) => [stop.runId, stop]));
+  for (const row of draftSnaps) {
+    if (!row.draft.flagOn) continue;
+    for (const pending of row.draft.pending_stops) {
+      const runId = pending.venue_run_id;
+      if (!runId || waitingDraftByRun.has(runId)) continue;
+      waitingDraftByRun.set(
+        runId,
+        tourDraftWaitingStamps(row.draft.items, runId),
+      );
+      const live = needByRun.get(runId);
+      if (!live) continue;
+      waitingBoxByRun.set(
+        runId,
+        tourDraftEffectiveBoxes({
+          runId,
+          venueName: live.venueName,
+          startDate: live.startDate,
+          endDate: live.endDate,
+          nights: live.nights,
+          timeZone: live.timeZone,
+          items: row.draft.items,
+          pendingStop: pending,
+        }),
+      );
+    }
+  }
 
   return (
     <main>
@@ -155,6 +193,8 @@ export default async function AdminTourTimesPage() {
                     key={stop.runId}
                     stop={stop}
                     waitingForSave={waitingRunIds.has(stop.runId)}
+                    waitingDraftTimes={waitingDraftByRun.get(stop.runId)}
+                    draftBoxSource={waitingBoxByRun.get(stop.runId)}
                   />
                 ))}
               </div>

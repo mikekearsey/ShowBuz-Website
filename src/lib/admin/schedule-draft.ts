@@ -7,6 +7,7 @@
 
 import { formatCurtainRemoveWhen, formatLondonTime, londonWallTimeToIso } from "./london";
 import { isMissingSchema } from "./schema";
+import type { TourCurtainStamp } from "./tour-times";
 
 type RestErrorBody = {
   message?: string;
@@ -293,6 +294,172 @@ function asPendingStops(value: unknown): ScheduleDraftPendingStop[] {
 /** Curtain changes plus Tour Times stops waiting for Save. */
 export function draftWaitingCount(draft: ScheduleDraftOn): number {
   return draft.unsaved_count + draft.pending_stops.length;
+}
+
+/**
+ * T2: pending Tour Times adds for one stop (`client_key` tour:{runId}:{date}T{time}).
+ * Live catalogue rows are untouched until Save — these are the clocks waiting in
+ * the draft. Re-saving the stop nets against them (no double-count).
+ */
+export function tourDraftWaitingStamps(
+  items: ScheduleDraftItem[],
+  runId: string,
+): Array<{ date: string; time: string }> {
+  const prefix = `tour:${runId}:`;
+  const out: Array<{ date: string; time: string }> = [];
+  for (const item of items) {
+    if (item.op !== "add" || !item.client_key?.startsWith(prefix)) continue;
+    const wall = item.client_key.slice(prefix.length);
+    const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(wall);
+    if (!match) continue;
+    out.push({ date: match[1], time: match[2] });
+  }
+  out.sort((a, b) =>
+    a.date === b.date ? a.time.localeCompare(b.time) : a.date.localeCompare(b.date),
+  );
+  return out;
+}
+
+/** Window + nights for Tour Times boxes when a stop is waiting for Save. */
+export type TourDraftEffectiveBoxes = {
+  startDate: string;
+  endDate: string;
+  nights: TourCurtainStamp[];
+};
+
+function tourWallStamp(
+  iso: string,
+  timeZone: string,
+): TourCurtainStamp | null {
+  try {
+    const wall = new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    const parts = new Map(
+      wall.formatToParts(new Date(iso)).map((part) => [part.type, part.value]),
+    );
+    const year = parts.get("year");
+    const month = parts.get("month");
+    const day = parts.get("day");
+    const hour = parts.get("hour");
+    const minute = parts.get("minute");
+    if (!year || !month || !day || !hour || !minute) return null;
+    return { date: `${year}-${month}-${day}`, time: `${hour}:${minute}` };
+  } catch {
+    return null;
+  }
+}
+
+function tourStampKey(stamp: TourCurtainStamp): string {
+  return `${stamp.date}T${stamp.time}`;
+}
+
+function sameVenueName(a: string | null | undefined, b: string): boolean {
+  return (a ?? "").trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+/**
+ * F1: draft-effective Tour Times boxes for a stop that is waiting for Save.
+ * Window = pending stop dates when set, else the live run. Clocks start from
+ * live nights, then apply pending remove / edit_time / restore, then pending
+ * adds (tour:{runId}: keys plus same-venue adds in the SQL scan window).
+ * Switch OFF / stop not waiting: callers skip this and keep live boxes.
+ */
+export function tourDraftEffectiveBoxes(input: {
+  runId: string;
+  venueName: string;
+  startDate: string;
+  endDate: string;
+  nights: TourCurtainStamp[];
+  timeZone: string;
+  items: ScheduleDraftItem[];
+  pendingStop: ScheduleDraftPendingStop | null | undefined;
+}): TourDraftEffectiveBoxes {
+  const winStart =
+    input.pendingStop?.new_start_date?.trim() || input.startDate;
+  const winEnd = input.pendingStop?.new_end_date?.trim() || input.endDate;
+  const timeZone = input.timeZone.trim() || "Europe/London";
+  const venue = input.venueName;
+  const prefix = `tour:${input.runId}:`;
+  // Same span the Tour Times draft RPC uses when matching pending adds.
+  const scanStart = input.startDate < winStart ? input.startDate : winStart;
+  const scanEnd = input.endDate > winEnd ? input.endDate : winEnd;
+
+  const byKey = new Map<string, TourCurtainStamp>();
+  for (const night of input.nights) {
+    byKey.set(tourStampKey(night), night);
+  }
+
+  for (const item of input.items) {
+    if (
+      item.op !== "remove" &&
+      item.op !== "edit_time" &&
+      item.op !== "restore"
+    ) {
+      continue;
+    }
+    const itemVenue = item.live_venue_name ?? item.venue_name;
+    if (itemVenue && !sameVenueName(itemVenue, venue)) continue;
+    const liveIso = item.live_starts_at;
+    if (!liveIso) continue;
+    const live = tourWallStamp(liveIso, timeZone);
+    if (!live) continue;
+    const liveKey = tourStampKey(live);
+    if (item.op === "remove") {
+      byKey.delete(liveKey);
+      continue;
+    }
+    if (item.op === "restore") {
+      // Restore keeps the live clock (suppressed rows may be missing from nights).
+      byKey.set(liveKey, live);
+      continue;
+    }
+    // edit_time: drop the live clock, show the pending new clock.
+    byKey.delete(liveKey);
+    if (item.starts_at) {
+      const moved = tourWallStamp(item.starts_at, timeZone);
+      if (moved) byKey.set(tourStampKey(moved), moved);
+    }
+  }
+
+  for (const item of input.items) {
+    if (item.op !== "add" || !item.client_key) continue;
+    const tourKey = item.client_key.startsWith(prefix);
+    let stamp: TourCurtainStamp | null = null;
+    if (tourKey) {
+      const wall = item.client_key.slice(prefix.length);
+      const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(wall);
+      if (match) stamp = { date: match[1], time: match[2] };
+    } else if (
+      sameVenueName(item.venue_override, venue) &&
+      item.starts_at
+    ) {
+      // Mirror SQL step b: same-venue pending add inside the old ∪ new window.
+      const wall = tourWallStamp(item.starts_at, timeZone);
+      if (
+        wall &&
+        wall.date >= scanStart &&
+        wall.date <= scanEnd
+      ) {
+        stamp = wall;
+      }
+    }
+    if (!stamp) continue;
+    byKey.set(tourStampKey(stamp), stamp);
+  }
+
+  const nights = [...byKey.values()].sort((a, b) =>
+    a.date === b.date
+      ? a.time.localeCompare(b.time)
+      : a.date.localeCompare(b.date),
+  );
+  return { startDate: winStart, endDate: winEnd, nights };
 }
 
 export function formatPendingStopLine(stop: ScheduleDraftPendingStop): string {

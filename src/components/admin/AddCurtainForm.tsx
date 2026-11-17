@@ -64,6 +64,10 @@ function sameText(a: string, b: string): boolean {
  * the last autofilled values — hand edits are kept.
  * F4: switching to a theatre with no hint clears stale town/address; Enter
  * before blur realigns untouched autofill to the current venue (or clears).
+ * T3: no "Are you sure?" when the matched theatre's town and address are both
+ * blank (nothing real to differ from).
+ * T4: Venue box starts empty with the usual theatre as grey placeholder; a
+ * blank submit still sends that theatre (same as today's pre-filled value).
  * After a successful Add, date and time clear so Enter twice cannot duplicate.
  * Form-side only — switch OFF/ON server actions unchanged.
  */
@@ -79,21 +83,28 @@ export function AddCurtainForm({
   const formRef = useRef<HTMLFormElement>(null);
   /** After "Save anyway", let the next submit through without re-prompting. */
   const skipConfirmRef = useRef(false);
+  // T4: first-render autofill uses the placeholder theatre while the box is blank.
   const initialHint = nearestHint(venueHints, defaultVenueName, "");
   const initialCity = initialHint?.venueCity?.trim() ?? "";
   const initialAddress = initialHint?.venueAddress?.trim() ?? "";
   /** Last values we wrote via autofill — used so hand edits survive date change. */
   const lastAutofillRef = useRef({ city: initialCity, address: initialAddress });
-  const [venueName, setVenueName] = useState(defaultVenueName);
+  // T4: empty value + grey placeholder (not real pre-filled text).
+  const [venueName, setVenueName] = useState("");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [city, setCity] = useState(initialCity);
   const [address, setAddress] = useState(initialAddress);
   const [askingSure, setAskingSure] = useState(false);
 
+  /** Blank Venue box means the show's usual theatre (placeholder). */
+  function effectiveVenueName(): string {
+    return venueName.trim() || defaultVenueName;
+  }
+
   const match = useMemo(
-    () => nearestHint(venueHints, venueName, date),
-    [venueHints, venueName, date],
+    () => nearestHint(venueHints, venueName.trim() || defaultVenueName, date),
+    [venueHints, venueName, defaultVenueName, date],
   );
 
   /** Fill from a hint, or clear both boxes when there is no match (F4). */
@@ -122,22 +133,24 @@ export function AddCurtainForm({
 
   function onVenueBlur() {
     if (!shouldRefill()) return;
-    applyFill(nearestHint(venueHints, venueName, date));
+    applyFill(nearestHint(venueHints, effectiveVenueName(), date));
   }
 
   function onDateChange(next: string) {
     setDate(next);
     if (!shouldRefill()) return;
-    applyFill(nearestHint(venueHints, venueName, next));
+    applyFill(nearestHint(venueHints, effectiveVenueName(), next));
   }
 
   /**
    * Ask only when a non-blank typed value differs from the match.
    * Blank boxes with a match are fine — SQL blank fallback copies them (F3).
+   * T3: blank match town+address → nothing to differ from, so never ask.
    */
   function needsConfirm(): boolean {
     if (!match) return false;
     const expect = expectedFromMatch();
+    if (!expect.city && !expect.address) return false;
     const cityDiffers = city.trim() !== "" && !sameText(city, expect.city);
     const addressDiffers =
       address.trim() !== "" && !sameText(address, expect.address);
@@ -172,7 +185,9 @@ export function AddCurtainForm({
     setAskingSure(true);
   }
 
-  const theatreLabel = venueName.trim() || "this theatre";
+  const theatreLabel = effectiveVenueName() || "this theatre";
+  // T4: blank visible box still posts the placeholder theatre (today's value).
+  const submittedVenueName = effectiveVenueName();
 
   return (
     <>
@@ -189,6 +204,7 @@ export function AddCurtainForm({
         }}
       >
         <input type="hidden" name="productionId" value={productionId} />
+        <input type="hidden" name="venueName" value={submittedVenueName} />
         <label>
           Date
           <input
@@ -213,8 +229,8 @@ export function AddCurtainForm({
           Venue (optional)
           <input
             type="text"
-            name="venueName"
             value={venueName}
+            placeholder={defaultVenueName || undefined}
             onChange={(e) => setVenueName(e.target.value)}
             onBlur={onVenueBlur}
           />

@@ -35,13 +35,22 @@ import {
   type TourCoverage,
 } from "@/lib/admin/coverage";
 import { formatStopCoverage } from "@/lib/admin/labels";
-import { formatAdminDate, formatAdminDateTime, formatLondonTime, londonYmd, londonYearMonth } from "@/lib/admin/london";
+import {
+  formatAdminDate,
+  formatAdminDateTime,
+  formatLondonTime,
+  londonTodayYmd,
+  londonYmd,
+  londonYearMonth,
+} from "@/lib/admin/london";
 import {
   draftItemTag,
   draftWaitingCount,
   getScheduleDraft,
   itemsByCatalogId,
   pendingAddItems,
+  tourDraftEffectiveBoxes,
+  tourDraftWaitingStamps,
   type ScheduleDraftItem,
   type ScheduleDraftOn,
 } from "@/lib/admin/schedule-draft";
@@ -58,6 +67,21 @@ function monthLabel(year: number, month: number): string {
 function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
   const date = new Date(Date.UTC(year, month - 1 + delta, 1));
   return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 };
+}
+
+function ymKey(year: number, month: number): number {
+  return year * 12 + month;
+}
+
+/** I2: open on today's London month, clamped to the show's first/last month. */
+function clampMonthToRun(
+  today: { year: number; month: number },
+  first: { year: number; month: number },
+  last: { year: number; month: number },
+): { year: number; month: number } {
+  if (ymKey(today.year, today.month) < ymKey(first.year, first.month)) return first;
+  if (ymKey(today.year, today.month) > ymKey(last.year, last.month)) return last;
+  return today;
 }
 
 function calendarCells(year: number, month: number): Array<{ day: number | null; ymd: string | null }> {
@@ -358,22 +382,41 @@ export default async function AdminShowPage({
     ? venueRuns.find((run) => run.id === query.venue) ?? null
     : null;
 
-  const fallback =
-    selectedVenue?.start_date
-      ? `${selectedVenue.start_date}T12:00:00Z`
-      : visible[0]?.starts_at ??
-        (production.run_start_date
-          ? `${production.run_start_date}T12:00:00Z`
-          : new Date().toISOString());
-  const fallbackYm = londonYearMonth(fallback);
-  let year = fallbackYm.year;
-  let month = fallbackYm.month;
+  // I2: no ?month= → today's London month, clamped to the run. Explicit
+  // ?month= and venue links (stand start month) keep working as before.
+  let year: number;
+  let month: number;
   if (query.month && /^\d{4}-\d{2}$/.test(query.month)) {
     year = Number(query.month.slice(0, 4));
     month = Number(query.month.slice(5, 7));
   } else if (selectedVenue?.start_date) {
     year = Number(selectedVenue.start_date.slice(0, 4));
     month = Number(selectedVenue.start_date.slice(5, 7));
+  } else {
+    const bounds: Array<{ year: number; month: number }> = [];
+    for (const row of visible) {
+      bounds.push(londonYearMonth(row.starts_at));
+    }
+    if (production.run_start_date) {
+      bounds.push(londonYearMonth(`${production.run_start_date}T12:00:00Z`));
+    }
+    if (production.run_end_date) {
+      bounds.push(londonYearMonth(`${production.run_end_date}T12:00:00Z`));
+    }
+    bounds.sort((a, b) => ymKey(a.year, a.month) - ymKey(b.year, b.month));
+    const todayYmd = londonTodayYmd();
+    const todayYm = {
+      year: Number(todayYmd.slice(0, 4)),
+      month: Number(todayYmd.slice(5, 7)),
+    };
+    if (bounds.length === 0) {
+      year = todayYm.year;
+      month = todayYm.month;
+    } else {
+      const clamped = clampMonthToRun(todayYm, bounds[0], bounds[bounds.length - 1]);
+      year = clamped.year;
+      month = clamped.month;
+    }
   }
 
   const byDay = draftOn
@@ -406,16 +449,34 @@ export default async function AdminShowPage({
     selectedVenue && isUuid(selectedVenue.id)
       ? tourTimesStopFromRun(production, selectedVenue, visible)
       : null;
+  const editorPendingStop = draftOn?.pending_stops.find(
+    (stop) => stop.venue_run_id === editorStop?.runId,
+  );
   const stopEditor = !touring ? null : editorStop ? (
     <div className="admin-tour-stop-editor">
       <TourTimesStopCard
         key={editorStop.runId}
         stop={editorStop}
         calendarMonth={yearMonth}
-        waitingForSave={
-          draftOn?.pending_stops.some(
-            (stop) => stop.venue_run_id === editorStop.runId,
-          ) ?? false
+        waitingForSave={Boolean(editorPendingStop)}
+        waitingDraftTimes={
+          draftOn
+            ? tourDraftWaitingStamps(draftOn.items, editorStop.runId)
+            : undefined
+        }
+        draftBoxSource={
+          draftOn && editorPendingStop
+            ? tourDraftEffectiveBoxes({
+                runId: editorStop.runId,
+                venueName: editorStop.venueName,
+                startDate: editorStop.startDate,
+                endDate: editorStop.endDate,
+                nights: editorStop.nights,
+                timeZone: editorStop.timeZone,
+                items: draftOn.items,
+                pendingStop: editorPendingStop,
+              })
+            : undefined
         }
       />
     </div>
