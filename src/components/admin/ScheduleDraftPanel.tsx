@@ -8,7 +8,9 @@ import {
 } from "@/app/admin/actions";
 import { AdminChoiceCard } from "@/components/admin/AdminChoiceCard";
 import {
+  draftWaitingCount,
   formatDraftCurtainLine,
+  formatPendingStopLine,
   formatQuietRemoveBlock,
   type ScheduleDraftCurtain,
   type ScheduleDraftOn,
@@ -36,7 +38,10 @@ export function ScheduleDraftPanel({
     totalBooked: number;
   } | null>(null);
 
-  const unsaved = draft.unsaved_count;
+  // Curtain changes plus Tour Times stops waiting to be marked done. A stop
+  // can wait on its own (its typed times already match the live curtains).
+  const unsaved = draftWaitingCount(draft);
+  const pendingStops = draft.pending_stops;
   const disabled = pending || unsaved === 0;
 
   function keepPath(): { month?: string; venue?: string } {
@@ -78,10 +83,15 @@ export function ScheduleDraftPanel({
       }
       const n = result.applied_count;
       const noun = n === 1 ? "curtain" : "curtains";
+      const stops = result.stops_applied;
+      const stopsNote =
+        stops > 0
+          ? ` ${stops} tour stop${stops === 1 ? "" : "s"} marked done.`
+          : "";
       setStatus(
         send
-          ? `Saved and sent. ${n} ${noun} changed.`
-          : `Saved. No messages sent. ${n} ${noun} changed.`,
+          ? `Saved and sent. ${n} ${noun} changed.${stopsNote}`
+          : `Saved. No messages sent. ${n} ${noun} changed.${stopsNote}`,
       );
       setMessage("");
       router.refresh();
@@ -101,9 +111,10 @@ export function ScheduleDraftPanel({
         setError(result.detail ?? "Could not discard. Nothing was changed.");
         return;
       }
+      const discarded = result.item_count + result.stop_count;
       setStatus(
-        result.item_count > 0
-          ? `Discarded ${result.item_count} unsaved change${result.item_count === 1 ? "" : "s"}.`
+        discarded > 0
+          ? `Discarded ${discarded} unsaved change${discarded === 1 ? "" : "s"}.`
           : "Nothing to discard.",
       );
       router.refresh();
@@ -116,6 +127,25 @@ export function ScheduleDraftPanel({
         <p className="admin-draft-count">
           {unsaved} unsaved change{unsaved === 1 ? "" : "s"}
         </p>
+        {pendingStops.length > 0 ? (
+          <p className="admin-draft-note">
+            Includes Tour Times for{" "}
+            {pendingStops.map(formatPendingStopLine).join("; ")}.{" "}
+            {pendingStops.some((s) => s.refreshed) ? (
+              <>
+                The tour website check refreshed this stop. Discard and type it
+                again.
+              </>
+            ) : (
+              <>
+                {pendingStops.length === 1 ? "That stop is" : "Those stops are"}{" "}
+                not marked done until you Save. Discard leaves{" "}
+                {pendingStops.length === 1 ? "it" : "them"} as{" "}
+                {pendingStops.length === 1 ? "it was" : "they were"}.
+              </>
+            )}
+          </p>
+        ) : null}
         {draft.stale_count > 0 ? (
           <p className="admin-draft-stale">
             Some curtains changed since you edited them. Check before saving.

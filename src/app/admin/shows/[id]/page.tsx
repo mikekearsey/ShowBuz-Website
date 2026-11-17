@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  addCurtainAction,
   confirmMonthAction,
   logoutAction,
   restoreCurtainAction,
 } from "../../actions";
+import { AddCurtainForm } from "@/components/admin/AddCurtainForm";
 import { CurtainRow } from "@/components/admin/CurtainRow";
 import { OfficialTourLink } from "@/components/admin/OfficialTourLink";
 import { RefreshScrapeDialog } from "@/components/admin/RefreshScrapeDialog";
 import { ScheduleDraftPanel } from "@/components/admin/ScheduleDraftPanel";
+import { StayPutForm } from "@/components/admin/StayPutForm";
 import { TourStops } from "@/components/admin/TourStops";
 import { TourTimesStopCard } from "@/components/admin/TourTimesStopCard";
 import { requireAdminAccess } from "@/lib/admin/admin-access";
@@ -37,6 +38,7 @@ import { formatStopCoverage } from "@/lib/admin/labels";
 import { formatAdminDate, formatAdminDateTime, formatLondonTime, londonYmd, londonYearMonth } from "@/lib/admin/london";
 import {
   draftItemTag,
+  draftWaitingCount,
   getScheduleDraft,
   itemsByCatalogId,
   pendingAddItems,
@@ -92,8 +94,9 @@ function notice(value: string | undefined): string | null {
     case "draft_delete":
     case "draft_restore":
     case "draft_edit":
-    case "draft_tour":
       return "Saved to the waiting list. Nothing has changed for players yet.";
+    case "draft_tour":
+      return "Saved to the waiting list. Nothing has changed for players yet, and this stop is not marked done until you Save.";
     default:
       return null;
   }
@@ -269,8 +272,9 @@ function mergeDraftIntoCalendar(
       production_id: "",
       starts_at: add.starts_at,
       venue_name: add.venue_name ?? add.venue_override ?? "",
-      venue_address: null,
-      venue_city: null,
+      // G1: what was typed on the Add (null when nothing was typed).
+      venue_address: add.venue_address,
+      venue_city: add.venue_city,
       source: "admin",
       draftTag: draftItemTag(add),
       clientKey: add.client_key,
@@ -323,6 +327,14 @@ export default async function AdminShowPage({
   const draftOn: ScheduleDraftOn | null = scheduleDraft.flagOn ? scheduleDraft : null;
   const draftItems = draftOn?.items ?? [];
   const draftByCatalog = itemsByCatalogId(draftItems);
+  // T1: "?ok=draft_*" stays in the address, so it used to survive a reload,
+  // a Save / Discard, and the switch going OFF. Show it only while it is still
+  // true: the switch reads ON and something is on the waiting list.
+  const okFlash =
+    query.ok?.startsWith("draft_") &&
+    (!draftOn || draftWaitingCount(draftOn) === 0)
+      ? undefined
+      : query.ok;
   const visible = performances.filter((row) => !isSuppressed(row));
   const suppressed = performances.filter((row) => isSuppressed(row));
   const touring = production.listing_kind === "touring";
@@ -396,7 +408,16 @@ export default async function AdminShowPage({
       : null;
   const stopEditor = !touring ? null : editorStop ? (
     <div className="admin-tour-stop-editor">
-      <TourTimesStopCard key={editorStop.runId} stop={editorStop} calendarMonth={yearMonth} />
+      <TourTimesStopCard
+        key={editorStop.runId}
+        stop={editorStop}
+        calendarMonth={yearMonth}
+        waitingForSave={
+          draftOn?.pending_stops.some(
+            (stop) => stop.venue_run_id === editorStop.runId,
+          ) ?? false
+        }
+      />
     </div>
   ) : (
     <p className="admin-footnote admin-tour-stop-editor">
@@ -418,25 +439,34 @@ export default async function AdminShowPage({
             listingKind={production.listing_kind}
             showName={production.name}
           />
-          <form action={confirmMonthAction}>
+          <StayPutForm action={confirmMonthAction}>
             <input type="hidden" name="productionId" value={production.id} />
             <input type="hidden" name="yearMonth" value={yearMonth} />
+            {selectedVenue ? (
+              <input type="hidden" name="venue" value={selectedVenue.id} />
+            ) : null}
             <button type="submit" className="admin-ghost" disabled={monthConfirmed}>
               {monthConfirmed ? "Month confirmed" : "Confirm month"}
             </button>
-          </form>
+          </StayPutForm>
         </div>
       </section>
 
       <nav className="admin-month-nav">
         <Link
-          href={`/admin/shows/${id}?month=${prev.year}-${String(prev.month).padStart(2, "0")}`}
+          href={`/admin/shows/${id}?month=${prev.year}-${String(prev.month).padStart(2, "0")}${
+            selectedVenue ? `&venue=${encodeURIComponent(selectedVenue.id)}` : ""
+          }`}
+          scroll={false}
         >
           Previous
         </Link>
         <h2>{monthLabel(year, month)}</h2>
         <Link
-          href={`/admin/shows/${id}?month=${next.year}-${String(next.month).padStart(2, "0")}`}
+          href={`/admin/shows/${id}?month=${next.year}-${String(next.month).padStart(2, "0")}${
+            selectedVenue ? `&venue=${encodeURIComponent(selectedVenue.id)}` : ""
+          }`}
+          scroll={false}
         >
           Next
         </Link>
@@ -449,6 +479,22 @@ export default async function AdminShowPage({
         {visible.length} curtains
         {suppressed.length ? `, ${suppressed.length} removed` : ""}.
       </p>
+
+      {/* The result of an edit sits here, just above the month, because the
+          page no longer jumps back to the top after an edit. */}
+      {editOkNotice(query) || notice(okFlash) ? (
+        <p className="admin-banner ok" role="status">
+          {editOkNotice(query) ?? notice(okFlash)}
+        </p>
+      ) : null}
+      {errorNotice(query.error) ? (
+        <div className="admin-banner error" role="alert">
+          <p>{errorNotice(query.error)}</p>
+          {query.detail?.trim() ? (
+            <p className="admin-banner-detail">{query.detail.trim()}</p>
+          ) : null}
+        </div>
+      ) : null}
 
       <CalendarGrid
         cells={cells}
@@ -526,20 +572,6 @@ export default async function AdminShowPage({
         </div>
       </header>
 
-      {editOkNotice(query) || notice(query.ok) ? (
-        <p className="admin-banner ok" role="status">
-          {editOkNotice(query) ?? notice(query.ok)}
-        </p>
-      ) : null}
-      {errorNotice(query.error) ? (
-        <div className="admin-banner error" role="alert">
-          <p>{errorNotice(query.error)}</p>
-          {query.detail?.trim() ? (
-            <p className="admin-banner-detail">{query.detail.trim()}</p>
-          ) : null}
-        </div>
-      ) : null}
-
       {draftOn ? (
         <ScheduleDraftPanel
           productionId={production.id}
@@ -591,34 +623,16 @@ export default async function AdminShowPage({
             Saved as definite. A later refresh will not delete it. Times are
             Europe/London.
           </p>
-          <form action={addCurtainAction} className="admin-form row">
-            <input type="hidden" name="productionId" value={production.id} />
-            <label>
-              Date
-              <input type="date" name="date" required />
-            </label>
-            <label>
-              Time
-              <input type="time" name="time" required />
-            </label>
-            <label>
-              Venue (optional)
-              <input
-                type="text"
-                name="venueName"
-                defaultValue={production.venue_summary ?? ""}
-              />
-            </label>
-            <label>
-              City
-              <input type="text" name="venueCity" defaultValue="" />
-            </label>
-            <label className="wide">
-              Address
-              <input type="text" name="venueAddress" />
-            </label>
-            <button type="submit">Add curtain</button>
-          </form>
+          <AddCurtainForm
+            productionId={production.id}
+            defaultVenueName={production.venue_summary ?? ""}
+            venueHints={visible.map((row) => ({
+              venueName: row.venue_name ?? "",
+              venueCity: row.venue_city,
+              venueAddress: row.venue_address,
+              startsAt: row.starts_at,
+            }))}
+          />
         </section>
       ) : null}
 
@@ -634,7 +648,7 @@ export default async function AdminShowPage({
                   {formatAdminDate(londonYmd(curtain.starts_at))} {formatLondonTime(curtain.starts_at)}
                   {curtain.venue_name ? ` · ${curtain.venue_name}` : ""}
                   {tag ? <span className="admin-curtain-draft-tag"> {tag}</span> : null}
-                  <form action={restoreCurtainAction}>
+                  <StayPutForm action={restoreCurtainAction}>
                     <input type="hidden" name="productionId" value={production.id} />
                     <input type="hidden" name="curtainId" value={curtain.id} />
                     {/* Come back on the restored curtain's own month. */}
@@ -649,7 +663,7 @@ export default async function AdminShowPage({
                     <button type="submit" className="admin-tiny">
                       Restore
                     </button>
-                  </form>
+                  </StayPutForm>
                 </li>
               );
             })}

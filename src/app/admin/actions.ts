@@ -151,6 +151,11 @@ export async function refreshShowAction(formData: FormData) {
 /**
  * Show page address that keeps the calendar on a month (and the picked stop),
  * so the curtain just changed is on screen under the banner.
+ *
+ * The show-page form actions (add, remove, edit time, restore, confirm month)
+ * answer with this address instead of redirect(): a redirect from a server
+ * action always scrolls back to the top of the page. StayPutForm goes to the
+ * address with scrolling off, so the calendar stays where it was on screen.
  */
 function showPagePath(
   productionId: string,
@@ -222,7 +227,7 @@ function editCurtainErrorFlag(error: unknown): {
 }
 
 
-export async function addCurtainAction(formData: FormData) {
+export async function addCurtainAction(formData: FormData): Promise<string> {
   const { email } = await requireAdminAccess();
   const productionId = String(formData.get("productionId") ?? "");
   const date = String(formData.get("date") ?? "");
@@ -236,14 +241,14 @@ export async function addCurtainAction(formData: FormData) {
     venue: String(formData.get("venue") ?? "").trim(),
   };
   if (!productionId || !date || !time) {
-    redirect(showPagePath(productionId, { error: "curtain" }, keep));
+    return showPagePath(productionId, { error: "curtain" }, keep);
   }
 
   // Draft mode (flag ON): waiting list only. Flag OFF / RPC missing → today's path.
   // Unknown read (network etc.) must not fall through to the live catalogue.
   const draft = await getScheduleDraftForWrite(productionId);
   if ("unknown" in draft) {
-    redirect(showPagePath(productionId, { error: "draft_check" }, keep));
+    return showPagePath(productionId, { error: "draft_check" }, keep);
   }
   if (draft.flagOn) {
     try {
@@ -256,11 +261,15 @@ export async function addCurtainAction(formData: FormData) {
         venueOverride: venueName.trim() || null,
         notes: null,
         setBy: email || "admin-site",
+        // G1: keep what was typed; Save uses it before copying from a
+        // neighbouring curtain at the same venue.
+        venueCity: venueCity.trim() || null,
+        venueAddress: venueAddress.trim() || null,
       });
     } catch {
-      redirect(showPagePath(productionId, { error: "curtain" }, keep));
+      return showPagePath(productionId, { error: "curtain" }, keep);
     }
-    redirect(showPagePath(productionId, { ok: "draft_add" }, keep));
+    return showPagePath(productionId, { ok: "draft_add" }, keep);
   }
 
   try {
@@ -273,12 +282,12 @@ export async function addCurtainAction(formData: FormData) {
       venueAddress,
     });
   } catch {
-    redirect(showPagePath(productionId, { error: "curtain" }, keep));
+    return showPagePath(productionId, { error: "curtain" }, keep);
   }
-  redirect(showPagePath(productionId, { ok: "add" }, keep));
+  return showPagePath(productionId, { ok: "add" }, keep);
 }
 
-export async function deleteCurtainAction(formData: FormData) {
+export async function deleteCurtainAction(formData: FormData): Promise<string> {
   const { email } = await requireAdminAccess();
   const productionId = String(formData.get("productionId") ?? "");
   const curtainId = String(formData.get("curtainId") ?? "");
@@ -293,7 +302,7 @@ export async function deleteCurtainAction(formData: FormData) {
 
   const draft = await getScheduleDraftForWrite(productionId);
   if ("unknown" in draft) {
-    redirect(showPagePath(productionId, { error: "draft_check" }, keep));
+    return showPagePath(productionId, { error: "draft_check" }, keep);
   }
   if (draft.flagOn) {
     try {
@@ -314,20 +323,20 @@ export async function deleteCurtainAction(formData: FormData) {
         });
       }
     } catch {
-      redirect(showPagePath(productionId, { error: "delete" }, keep));
+      return showPagePath(productionId, { error: "delete" }, keep);
     }
-    redirect(showPagePath(productionId, { ok: "draft_delete" }, keep));
+    return showPagePath(productionId, { ok: "draft_delete" }, keep);
   }
 
   try {
     await suppressCurtain(curtainId);
   } catch {
-    redirect(showPagePath(productionId, { error: "delete" }, keep));
+    return showPagePath(productionId, { error: "delete" }, keep);
   }
-  redirect(showPagePath(productionId, { ok: "delete" }, keep));
+  return showPagePath(productionId, { ok: "delete" }, keep);
 }
 
-export async function editCurtainTimeAction(formData: FormData) {
+export async function editCurtainTimeAction(formData: FormData): Promise<string> {
   const { email } = await requireAdminAccess();
   const productionId = String(formData.get("productionId") ?? "");
   const curtainId = String(formData.get("curtainId") ?? "");
@@ -342,49 +351,43 @@ export async function editCurtainTimeAction(formData: FormData) {
     redirect("/admin");
   }
   if (!EDIT_TIME_RE.test(newTime)) {
-    redirect(showPagePath(productionId, { error: "edit_bad_time" }, keep));
+    return showPagePath(productionId, { error: "edit_bad_time" }, keep);
   }
   try {
     // Same RPC always — SQL writes to the draft when the switch is ON.
     const result = await editCurtainTime(curtainId, newTime, email || "admin-site");
     if (result.draft) {
-      redirect(
-        showPagePath(productionId, { ok: "draft_edit" }, keep, {
-          new: formatLondonTime(result.new_starts_at),
-        }),
-      );
+      return showPagePath(productionId, { ok: "draft_edit" }, keep, {
+        new: formatLondonTime(result.new_starts_at),
+      });
     }
     const shows = Array.isArray(result.shows) ? result.shows : [];
     const fixer = shows.some((row) => row.is_fixer_owned);
     const n = Number(result.diary_rows_moved);
-    redirect(
-      showPagePath(
-        productionId,
-        { ok: "edit" },
-        keep,
-        {
-          old: formatLondonTime(result.old_starts_at),
-          new: formatLondonTime(result.new_starts_at),
-          n: String(Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0),
-          ...(fixer ? { fixer: "1" } : {}),
-        },
-      ),
+    return showPagePath(
+      productionId,
+      { ok: "edit" },
+      keep,
+      {
+        old: formatLondonTime(result.old_starts_at),
+        new: formatLondonTime(result.new_starts_at),
+        n: String(Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0),
+        ...(fixer ? { fixer: "1" } : {}),
+      },
     );
   } catch (error) {
     if (isNextRedirectError(error)) throw error;
     const flag = editCurtainErrorFlag(error);
-    redirect(
-      showPagePath(
-        productionId,
-        { error: flag.error },
-        keep,
-        flag.detail ? { detail: flag.detail } : {},
-      ),
+    return showPagePath(
+      productionId,
+      { error: flag.error },
+      keep,
+      flag.detail ? { detail: flag.detail } : {},
     );
   }
 }
 
-export async function restoreCurtainAction(formData: FormData) {
+export async function restoreCurtainAction(formData: FormData): Promise<string> {
   const { email } = await requireAdminAccess();
   const productionId = String(formData.get("productionId") ?? "");
   const curtainId = String(formData.get("curtainId") ?? "");
@@ -398,7 +401,7 @@ export async function restoreCurtainAction(formData: FormData) {
 
   const draft = await getScheduleDraftForWrite(productionId);
   if ("unknown" in draft) {
-    redirect(showPagePath(productionId, { error: "draft_check" }, keep));
+    return showPagePath(productionId, { error: "draft_check" }, keep);
   }
   if (draft.flagOn) {
     try {
@@ -409,33 +412,38 @@ export async function restoreCurtainAction(formData: FormData) {
         setBy: email || "admin-site",
       });
     } catch {
-      redirect(showPagePath(productionId, { error: "restore" }, keep));
+      return showPagePath(productionId, { error: "restore" }, keep);
     }
-    redirect(showPagePath(productionId, { ok: "draft_restore" }, keep));
+    return showPagePath(productionId, { ok: "draft_restore" }, keep);
   }
 
   try {
     await restoreCurtain(curtainId);
   } catch {
-    redirect(showPagePath(productionId, { error: "restore" }, keep));
+    return showPagePath(productionId, { error: "restore" }, keep);
   }
-  redirect(showPagePath(productionId, { ok: "restore" }, keep));
+  return showPagePath(productionId, { ok: "restore" }, keep);
 }
 
-export async function confirmMonthAction(formData: FormData) {
+export async function confirmMonthAction(formData: FormData): Promise<string> {
   await requireAdminAccess();
   const productionId = String(formData.get("productionId") ?? "");
   const yearMonth = String(formData.get("yearMonth") ?? "");
   if (!productionId || !/^\d{4}-\d{2}$/.test(yearMonth)) {
     redirect("/admin");
   }
+  // Same month, and the picked stop stays picked.
+  const keep = {
+    month: yearMonth,
+    venue: String(formData.get("venue") ?? "").trim(),
+  };
   try {
     const performances = await listPerformances(productionId);
     await confirmCatalogMonth(productionId, yearMonth, performances);
   } catch {
-    redirect(`/admin/shows/${productionId}?month=${yearMonth}&error=confirm`);
+    return showPagePath(productionId, { error: "confirm" }, keep);
   }
-  redirect(`/admin/shows/${productionId}?month=${yearMonth}&ok=confirm`);
+  return showPagePath(productionId, { ok: "confirm" }, keep);
 }
 
 const REVIEW_STATUSES = new Set<CatalogReviewStatus>([
@@ -722,7 +730,7 @@ export async function saveScheduleDraftAction(input: {
   month?: string;
   venue?: string;
 }): Promise<
-  | { ok: true; applied_count: number; send: boolean }
+  | { ok: true; applied_count: number; stops_applied: number; send: boolean }
   | {
       ok: false;
       error: string;
@@ -756,6 +764,7 @@ export async function saveScheduleDraftAction(input: {
     return {
       ok: true,
       applied_count: result.applied_count,
+      stops_applied: result.stops_applied,
       send: result.p_send,
     };
   } catch (error) {
@@ -783,7 +792,7 @@ export async function discardScheduleDraftAction(input: {
   month?: string;
   venue?: string;
 }): Promise<
-  | { ok: true; item_count: number }
+  | { ok: true; item_count: number; stop_count: number }
   | { ok: false; detail: string }
 > {
   try {
@@ -793,9 +802,11 @@ export async function discardScheduleDraftAction(input: {
     }
     const result = await discardScheduleDraft(input.productionId);
     const itemCount = Number(result.item_count) || 0;
+    // G2: Tour Times stops that were waiting (0 on an older database).
+    const stopCount = Number(result.stop_count) || 0;
     revalidatePath(`/admin/shows/${input.productionId}`);
     revalidatePath("/admin/tour-times");
-    return { ok: true, item_count: itemCount };
+    return { ok: true, item_count: itemCount, stop_count: stopCount };
   } catch (error) {
     if (isNextRedirectError(error)) throw error;
     return {

@@ -139,6 +139,7 @@ const DEFAULT_TIME2 = "19:30";
 export function TourTimesStopCard({
   stop,
   calendarMonth,
+  waitingForSave,
 }: {
   stop: TourTimesNeedStop;
   /**
@@ -146,6 +147,11 @@ export function TourTimesStopCard({
    * stays on this stop, and on this month unless only another month's days changed.
    */
   calendarMonth?: string;
+  /**
+   * Draft switch ON: this stop's times were saved to the waiting list and the
+   * stop is not marked done until Save on the show page.
+   */
+  waitingForSave?: boolean;
 }) {
   const router = useRouter();
   const [days, setDays] = useState<DayDraft[]>(() => buildInitialDays(stop));
@@ -426,9 +432,16 @@ export function TourTimesStopCard({
       ) : null}
       {savedDraft ? (
         <p className="admin-banner ok" role="status">
-          Saved to the waiting list. Nothing has changed for players yet.{" "}
+          Saved to the waiting list. Nothing has changed for players yet, and
+          this stop is not marked done until you Save.{" "}
           <a href={`/admin/shows/${stop.productionId}`}>Open the show page</a> to
           Save or Discard.
+        </p>
+      ) : waitingForSave ? (
+        <p className="admin-footnote" role="status">
+          This stop&rsquo;s times are on the waiting list. It is not marked done
+          until you Save on{" "}
+          <a href={`/admin/shows/${stop.productionId}`}>the show page</a>.
         </p>
       ) : null}
       {saved ? (

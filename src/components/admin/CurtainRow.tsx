@@ -6,7 +6,9 @@ import {
   editCurtainTimeAction,
 } from "@/app/admin/actions";
 import { AdminChoiceCard } from "@/components/admin/AdminChoiceCard";
+import { StayPutForm } from "@/components/admin/StayPutForm";
 import { CircleX } from "@/components/icons/CircleX";
+import { Pencil } from "@/components/icons/Pencil";
 import {
   formatCurtainRemoveWhen,
   formatLondonTime,
@@ -58,8 +60,16 @@ export function CurtainRow({
   const clock = formatLondonTime(startsAt);
   const when = formatCurtainRemoveWhen(startsAt);
   const removePhrase = `Remove ${when.time} on ${when.date}`;
+  const editPhrase = `Edit time, ${when.time} on ${when.date}`;
   const pendingAdd = Boolean(clientKey);
   const canEdit = isFuture && !confirmingRemove && !pendingAdd;
+
+  // The page no longer reloads from the top after Save / Remove, so this row
+  // can still be on screen: close its box once the action has answered.
+  function closeBoxes() {
+    setEditing(false);
+    setConfirmingRemove(false);
+  }
 
   function openEdit() {
     setConfirmingRemove(false);
@@ -111,15 +121,18 @@ export function CurtainRow({
               <button
                 type="button"
                 className="admin-curtain-edit"
+                aria-label={editPhrase}
+                title="Edit time"
                 onClick={openEdit}
               >
-                Edit time
+                <Pencil />
               </button>
             ) : null}
             <button
               type="button"
               className="admin-curtain-x"
               aria-label={removePhrase}
+              title="Remove"
               onClick={() => {
                 setEditing(false);
                 setConfirmingRemove(true);
@@ -138,9 +151,10 @@ export function CurtainRow({
       {editing ? (
         <div className="admin-curtain-confirm" role="group" aria-label="Edit time">
           <div className="admin-curtain-confirm-actions">
-            <form
+            <StayPutForm
               ref={editFormRef}
               action={editCurtainTimeAction}
+              onDone={closeBoxes}
               className="admin-curtain-confirm-form"
             >
               <input type="hidden" name="productionId" value={productionId} />
@@ -160,7 +174,7 @@ export function CurtainRow({
               >
                 Save
               </button>
-            </form>
+            </StayPutForm>
             <button
               type="button"
               className="admin-curtain-cancel"
@@ -176,7 +190,11 @@ export function CurtainRow({
         <div className="admin-curtain-confirm" role="group" aria-label={removePhrase}>
           <p className="admin-curtain-confirm-q">{removePhrase}?</p>
           <div className="admin-curtain-confirm-actions">
-            <form action={deleteCurtainAction} className="admin-curtain-confirm-form">
+            <StayPutForm
+              action={deleteCurtainAction}
+              onDone={closeBoxes}
+              className="admin-curtain-confirm-form"
+            >
               <input type="hidden" name="productionId" value={productionId} />
               <input type="hidden" name="curtainId" value={curtainId} />
               {clientKey ? (
@@ -187,7 +205,7 @@ export function CurtainRow({
               <button type="submit" className="admin-curtain-remove-pill">
                 Remove
               </button>
-            </form>
+            </StayPutForm>
             <button
               type="button"
               className="admin-curtain-cancel"

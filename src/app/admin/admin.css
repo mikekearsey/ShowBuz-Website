@@ -153,6 +153,12 @@
   padding: var(--space-4) var(--space-4) var(--space-6);
 }
 
+/* Touring show page: wider by the venue list (300px + its gap), so the month
+   beside the list gets the same room as a resident show's month. */
+.admin-app:has(.admin-show-touring) .admin-shell {
+  max-width: calc(1120px + 300px + var(--space-3));
+}
+
 .admin-app :where(a) {
   color: var(--action-text);
   text-underline-offset: 2px;
@@ -1366,11 +1372,14 @@
   background: var(--steel-wash);
 }
 
+/* One slim line: time on the left, pencil and ⓧ on the right. If a day is too
+   narrow for that, the two icons drop under the time instead of overlapping it. */
 .admin-curtain-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 3px;
+  gap: 2px 3px;
   min-width: 0;
 }
 
@@ -1471,26 +1480,49 @@
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 4px;
+  /* Wide enough that the pencil and the ⓧ are hard to hit by mistake. */
+  gap: var(--space-3);
   min-width: 0;
+  margin-left: auto;
 }
 
+/* Pencil = Edit time. Same size and click area as the ⓧ beside it. */
 .admin-curtain-edit {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--action);
+  color: var(--action-text);
   font: inherit;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.2;
-  white-space: nowrap;
+  line-height: 1;
   cursor: pointer;
+}
+
+.admin-curtain-edit svg {
+  display: block;
+  width: 1em;
+  height: 1em;
+}
+
+.admin-curtain-edit::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 28px;
+  transform: translate(-50%, -50%);
 }
 
 .admin-curtain-edit:hover,
 .admin-curtain-edit:focus-visible {
-  text-decoration: underline;
+  color: var(--foreground);
 }
 
 .admin-curtain-time-input {
@@ -1638,6 +1670,14 @@
 
 .admin-tour-calendar {
   min-width: 0;
+}
+
+/* The result of an edit ("Curtain removed…") sits just above the month and
+   follows the screen: the page no longer jumps to the top after an edit. */
+.admin-tour-calendar > .admin-banner {
+  position: sticky;
+  top: var(--space-2);
+  z-index: 2;
 }
 
 .admin-itinerary {

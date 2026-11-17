@@ -32,6 +32,10 @@ export type ScheduleDraftItem = {
   ends_at: string | null;
   venue_override: string | null;
   venue_name: string | null;
+  /** G1: town typed on a pending Add (null = none typed). */
+  venue_city: string | null;
+  /** G1: address typed on a pending Add (null = none typed). */
+  venue_address: string | null;
   notes: string | null;
   original_starts_at: string | null;
   source_before: string | null;
@@ -57,12 +61,29 @@ export type ScheduleDraftCurtain = {
   reason?: string | null;
 };
 
+/**
+ * G2: a Tour Times stop waiting for Save. The stop itself is untouched until
+ * then (not marked done, dates not moved).
+ * F5: refreshed=true (venue_run_id null) when a tour website check deleted
+ * the run — Discard and type again, or Save may rebind if nothing changed.
+ */
+export type ScheduleDraftPendingStop = {
+  venue_run_id: string | null;
+  venue_name: string | null;
+  city: string | null;
+  new_start_date: string | null;
+  new_end_date: string | null;
+  /** True when the tour refresh cleared venue_run_id (ON DELETE SET NULL). */
+  refreshed?: boolean;
+};
+
 export type ScheduleDraftOff = { flagOn: false };
 
 export type ScheduleDraftOn = {
   flagOn: true;
   catalog_production_id: string;
   draft_id: string | null;
+  /** Curtain changes only. Tour Times stops are in pending_stops. */
   unsaved_count: number;
   booked_dep_count: number;
   stale_count: number;
@@ -70,6 +91,8 @@ export type ScheduleDraftOn = {
   booked_curtains: ScheduleDraftCurtain[];
   quiet_remove_refused: ScheduleDraftCurtain[];
   suggestions: unknown[];
+  /** Empty on a database without the G2 migration. */
+  pending_stops: ScheduleDraftPendingStop[];
 };
 
 export type ScheduleDraft = ScheduleDraftOff | ScheduleDraftOn;
@@ -91,6 +114,8 @@ export type SaveScheduleDraftResult = {
   shows_changed: number;
   draft_cleared: boolean;
   suggestions_left: number;
+  /** G2: Tour Times stops marked done by this Save (0 on an older database). */
+  stops_applied: number;
 };
 
 /** Typed PostgREST / Postgres error from draft RPCs. */
@@ -193,6 +218,9 @@ function asItems(value: unknown): ScheduleDraftItem[] {
       venue_override:
         typeof row.venue_override === "string" ? row.venue_override : null,
       venue_name: typeof row.venue_name === "string" ? row.venue_name : null,
+      venue_city: typeof row.venue_city === "string" ? row.venue_city : null,
+      venue_address:
+        typeof row.venue_address === "string" ? row.venue_address : null,
       notes: typeof row.notes === "string" ? row.notes : null,
       original_starts_at:
         typeof row.original_starts_at === "string"
@@ -233,6 +261,48 @@ function asCurtains(value: unknown): ScheduleDraftCurtain[] {
   ) as ScheduleDraftCurtain[];
 }
 
+function asPendingStops(value: unknown): ScheduleDraftPendingStop[] {
+  if (!Array.isArray(value)) return [];
+  const out: ScheduleDraftPendingStop[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object") continue;
+    const row = raw as Record<string, unknown>;
+    const venueName =
+      typeof row.venue_name === "string" ? row.venue_name : null;
+    const runId =
+      typeof row.venue_run_id === "string" && row.venue_run_id
+        ? row.venue_run_id
+        : null;
+    const refreshed = row.refreshed === true || runId === null;
+    // F5: orphan stops have no venue_run_id but still show in the panel.
+    if (!runId && !venueName && !refreshed) continue;
+    out.push({
+      venue_run_id: runId,
+      venue_name: venueName,
+      city: typeof row.city === "string" ? row.city : null,
+      new_start_date:
+        typeof row.new_start_date === "string" ? row.new_start_date : null,
+      new_end_date:
+        typeof row.new_end_date === "string" ? row.new_end_date : null,
+      refreshed,
+    });
+  }
+  return out;
+}
+
+/** Curtain changes plus Tour Times stops waiting for Save. */
+export function draftWaitingCount(draft: ScheduleDraftOn): number {
+  return draft.unsaved_count + draft.pending_stops.length;
+}
+
+export function formatPendingStopLine(stop: ScheduleDraftPendingStop): string {
+  const venue = (stop.venue_name ?? "").trim() || "Tour stop";
+  const city = (stop.city ?? "").trim();
+  return city && !venue.toLowerCase().includes(city.toLowerCase())
+    ? `${venue}, ${city}`
+    : venue;
+}
+
 function parseScheduleDraftGet(
   catalogProductionId: string,
   raw: Record<string, unknown> | null | undefined,
@@ -251,7 +321,24 @@ function parseScheduleDraftGet(
     booked_curtains: asCurtains(raw.booked_curtains),
     quiet_remove_refused: asCurtains(raw.quiet_remove_refused),
     suggestions: Array.isArray(raw.suggestions) ? raw.suggestions : [],
+    pending_stops: asPendingStops(raw.pending_stops),
   };
+}
+
+/**
+ * True only when admin_schedule_draft_get itself is not there (prod today:
+ * PostgREST PGRST202 / "could not find the function"). A missing table or
+ * column *inside* the function (42P01 / 42703 — a half-pasted migration) is
+ * NOT this: the switch can't be read, so writes must stop rather than go live.
+ */
+function isMissingDraftRpc(error: unknown): boolean {
+  const code =
+    error instanceof AdminScheduleDraftError ? error.code.toLowerCase() : "";
+  if (code === "pgrst202") return true;
+  const message = (
+    error instanceof Error ? error.message : String(error ?? "")
+  ).toLowerCase();
+  return message.includes("could not find the function");
 }
 
 /**
@@ -278,7 +365,9 @@ export type ScheduleDraftWriteCheck = ScheduleDraft | { unknown: true };
  * → { unknown: true } so Add / Remove / Restore do not fall through to the
  * live catalogue path.
  *
- * Missing = isMissingSchema, "could not find the function", or PGRST202.
+ * Missing = PGRST202 or "could not find the function" only (isMissingDraftRpc).
+ * Narrower than isMissingSchema on purpose: 42P01 / 42703 from inside the RPC
+ * mean a half-applied migration, not "switch OFF".
  */
 export async function getScheduleDraftForWrite(
   catalogProductionId: string,
@@ -290,8 +379,7 @@ export async function getScheduleDraftForWrite(
     });
     return parseScheduleDraftGet(catalogProductionId, raw);
   } catch (error) {
-    // isMissingSchema already covers PGRST202 + "could not find the function".
-    if (isMissingSchema(error)) return { flagOn: false };
+    if (isMissingDraftRpc(error)) return { flagOn: false };
     return { unknown: true };
   }
 }
@@ -306,8 +394,12 @@ export async function upsertScheduleDraftItem(input: {
   venueOverride?: string | null;
   notes?: string | null;
   setBy: string;
+  /** G1: town typed on an Add. Kept on the draft and used at Save. */
+  venueCity?: string | null;
+  /** G1: address typed on an Add. Kept on the draft and used at Save. */
+  venueAddress?: string | null;
 }): Promise<Record<string, unknown>> {
-  return rpc<Record<string, unknown>>("admin_schedule_draft_upsert_item", {
+  const body: Record<string, unknown> = {
     p_catalog_production_id: input.catalogProductionId,
     p_op: input.op,
     p_catalog_performance_id: input.catalogPerformanceId ?? null,
@@ -317,7 +409,14 @@ export async function upsertScheduleDraftItem(input: {
     p_venue_override: input.venueOverride ?? null,
     p_notes: input.notes ?? null,
     p_set_by: input.setBy,
-  });
+  };
+  // Sent only when typed, so Remove / Restore / Edit (and an Add with no town
+  // or address) keep working on a database without the G1 migration.
+  const city = input.venueCity?.trim();
+  const address = input.venueAddress?.trim();
+  if (city) body.p_venue_city = city;
+  if (address) body.p_venue_address = address;
+  return rpc<Record<string, unknown>>("admin_schedule_draft_upsert_item", body);
 }
 
 export async function discardScheduleDraft(
@@ -357,6 +456,7 @@ export async function saveScheduleDraft(input: {
     shows_changed: Number(raw.shows_changed) || 0,
     draft_cleared: Boolean(raw.draft_cleared),
     suggestions_left: Number(raw.suggestions_left) || 0,
+    stops_applied: Number(raw.stops_applied) || 0,
   };
 }
 

@@ -4,7 +4,7 @@ import { AdminKindTabs } from "@/components/admin/AdminKindTabs";
 import { TourTimesStopCard } from "@/components/admin/TourTimesStopCard";
 import { requireAdminAccess } from "@/lib/admin/admin-access";
 import { loadCatalogReview } from "@/lib/admin/catalog-review";
-import { getScheduleDraft } from "@/lib/admin/schedule-draft";
+import { draftWaitingCount, getScheduleDraft } from "@/lib/admin/schedule-draft";
 import {
   formatCurtainPreview,
   formatStopDateRange,
@@ -50,8 +50,21 @@ export default async function AdminTourTimesPage() {
       draft: await getScheduleDraft(productionId),
     })),
   );
+  // Curtain changes plus stops waiting to be marked done (a stop whose typed
+  // times already match the live ones leaves no curtain change of its own).
   const waitingShows = draftSnaps.filter(
-    (row) => row.draft.flagOn && row.draft.unsaved_count > 0,
+    (row) => row.draft.flagOn && draftWaitingCount(row.draft) > 0,
+  );
+  // Stops saved here that are waiting for Save on the show page. They stay in
+  // this list on purpose: nothing is marked done until then.
+  const waitingRunIds = new Set(
+    draftSnaps.flatMap((row) =>
+      row.draft.flagOn
+        ? row.draft.pending_stops
+            .map((stop) => stop.venue_run_id)
+            .filter((id): id is string => Boolean(id))
+        : [],
+    ),
   );
 
   return (
@@ -115,7 +128,7 @@ export default async function AdminTourTimesPage() {
                 disagrees.find((s) => s.productionId === row.productionId)
                   ?.productionName ??
                 "Show";
-              const count = row.draft.flagOn ? row.draft.unsaved_count : 0;
+              const count = row.draft.flagOn ? draftWaitingCount(row.draft) : 0;
               return (
                 <li key={row.productionId}>
                   <Link href={`/admin/shows/${row.productionId}`}>
@@ -138,7 +151,11 @@ export default async function AdminTourTimesPage() {
             ) : (
               <div className="admin-tour-times-list">
                 {needs.map((stop) => (
-                  <TourTimesStopCard key={stop.runId} stop={stop} />
+                  <TourTimesStopCard
+                    key={stop.runId}
+                    stop={stop}
+                    waitingForSave={waitingRunIds.has(stop.runId)}
+                  />
                 ))}
               </div>
             )}
