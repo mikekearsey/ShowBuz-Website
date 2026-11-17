@@ -533,6 +533,9 @@ export type EditCurtainTimeResult = {
   set_by: string | null;
   diary_rows_moved: number;
   shows: EditCurtainTimeShow[];
+  /** Present when schedule_change_admin_draft is ON (pending draft only). */
+  draft?: boolean;
+  unsaved_count?: number;
 };
 
 /** Typed PostgREST / Postgres error from Edit time (carries message + code). */

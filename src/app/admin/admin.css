@@ -1516,6 +1516,117 @@
   font-size: 12px;
 }
 
+/* Schedule draft waiting list (R2+R3 Stage 2) */
+.admin-draft-panel {
+  margin: 0 0 var(--space-3);
+}
+
+.admin-draft-banner {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--action) 28%, transparent);
+  border-radius: var(--radius-field);
+  background: color-mix(in srgb, var(--action) 8%, var(--surface));
+}
+
+.admin-draft-count {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.admin-draft-stale,
+.admin-draft-note {
+  margin: var(--space-1) 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.admin-draft-message {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  font-size: 13px;
+}
+
+.admin-draft-message textarea {
+  width: 100%;
+  min-height: 3.5rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  background: var(--background);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.admin-draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+}
+
+.admin-app .admin-draft-cancel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--danger);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.admin-app .admin-draft-cancel:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.admin-draft-quiet-warn {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2);
+  border: 1px solid color-mix(in srgb, #b45309 30%, transparent);
+  border-radius: var(--radius-field);
+  background: color-mix(in srgb, #b45309 10%, var(--surface));
+  font-size: 14px;
+}
+
+.admin-draft-quiet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.admin-draft-error-list {
+  margin: var(--space-1) 0 0;
+  padding-left: 1.2rem;
+  font-size: 13px;
+}
+
+.admin-curtain-draft-tag {
+  display: block;
+  margin-top: 2px;
+  color: var(--action);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: normal;
+}
+
+.admin-curtain.draft-add {
+  outline: 1px dashed color-mix(in srgb, var(--action) 40%, transparent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
 /* Touring: venue list on the left, month on the right */
 .admin-tour-split {
   display: grid;

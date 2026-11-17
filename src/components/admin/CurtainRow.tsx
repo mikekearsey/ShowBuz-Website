@@ -29,6 +29,9 @@ export function CurtainRow({
   isFuture,
   returnMonth,
   returnVenue,
+  draftTag,
+  draftMode,
+  clientKey,
 }: {
   productionId: string;
   curtainId: string;
@@ -39,6 +42,12 @@ export function CurtainRow({
   /** Month (YYYY-MM) and picked stop to come back to after Remove / Edit. */
   returnMonth?: string;
   returnVenue?: string | null;
+  /** Waiting-list tag while schedule_change_admin_draft is ON. */
+  draftTag?: string | null;
+  /** True when the show is in draft mode (switch ON) — Edit-time caption. */
+  draftMode?: boolean;
+  /** Pending Add identity — Remove nets the draft item away. */
+  clientKey?: string | null;
 }) {
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -49,7 +58,8 @@ export function CurtainRow({
   const clock = formatLondonTime(startsAt);
   const when = formatCurtainRemoveWhen(startsAt);
   const removePhrase = `Remove ${when.time} on ${when.date}`;
-  const canEdit = isFuture && !confirmingRemove;
+  const pendingAdd = Boolean(clientKey);
+  const canEdit = isFuture && !confirmingRemove && !pendingAdd;
 
   function openEdit() {
     setConfirmingRemove(false);
@@ -70,14 +80,15 @@ export function CurtainRow({
     setAskingSave(true);
   }
 
-  const confirmCaption =
-    "This moves the curtain in every player's diary. Dep bookings and day offs stay on it. Players are not messaged yet.";
+  const confirmCaption = draftMode
+    ? "This adds a waiting change. Nothing changes for players until you Save."
+    : "This moves the curtain in every player's diary. Dep bookings and day offs stay on it. Players are not messaged yet.";
 
   return (
     <div
       className={`admin-curtain${locked ? " locked" : ""}${
         confirmingRemove || editing ? " confirming" : ""
-      }`}
+      }${draftTag ? " draft" : ""}${pendingAdd ? " draft-add" : ""}`}
     >
       <div className="admin-curtain-row">
         {editing ? (
@@ -119,6 +130,10 @@ export function CurtainRow({
           </div>
         )}
       </div>
+
+      {draftTag ? (
+        <span className="admin-curtain-draft-tag">{draftTag}</span>
+      ) : null}
 
       {editing ? (
         <div className="admin-curtain-confirm" role="group" aria-label="Edit time">
@@ -164,6 +179,9 @@ export function CurtainRow({
             <form action={deleteCurtainAction} className="admin-curtain-confirm-form">
               <input type="hidden" name="productionId" value={productionId} />
               <input type="hidden" name="curtainId" value={curtainId} />
+              {clientKey ? (
+                <input type="hidden" name="clientKey" value={clientKey} />
+              ) : null}
               {returnMonth ? <input type="hidden" name="month" value={returnMonth} /> : null}
               {returnVenue ? <input type="hidden" name="venue" value={returnVenue} /> : null}
               <button type="submit" className="admin-curtain-remove-pill">

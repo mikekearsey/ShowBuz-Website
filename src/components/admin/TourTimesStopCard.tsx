@@ -168,6 +168,7 @@ export function TourTimesStopCard({
   }, [overfull]);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [savedDraft, setSavedDraft] = useState(false);
   const [pending, startTransition] = useTransition();
   // Faded hint in empty boxes; follows the last good time typed in that column.
   const [hint1, setHint1] = useState(DEFAULT_TIME1);
@@ -185,6 +186,7 @@ export function TourTimesStopCard({
 
   function updateDay(date: string, patch: Partial<DayDraft>) {
     setSaved(false);
+    setSavedDraft(false);
     setError(null);
     setDays((prev) =>
       prev.map((day) => (day.date === date ? { ...day, ...patch } : day)),
@@ -228,6 +230,7 @@ export function TourTimesStopCard({
     setHint2(DEFAULT_TIME2);
     setError(null);
     setSaved(false);
+    setSavedDraft(false);
   }
 
   function save() {
@@ -268,6 +271,8 @@ export function TourTimesStopCard({
       .sort();
 
     setError(null);
+    setSaved(false);
+    setSavedDraft(false);
     startTransition(async () => {
       const result = await saveTourStopTimesAction({
         runId: stop.runId,
@@ -276,6 +281,20 @@ export function TourTimesStopCard({
       });
       if (!result.ok) {
         setError(result.error);
+        return;
+      }
+      if (result.draft) {
+        setSavedDraft(true);
+        if (!calendarMonth) {
+          router.refresh();
+          return;
+        }
+        const inView =
+          changedDates.length === 0 ||
+          changedDates.some((date) => date.startsWith(calendarMonth));
+        const month = inView ? calendarMonth : changedDates[0].slice(0, 7);
+        const href = `/admin/shows/${stop.productionId}?month=${month}&venue=${encodeURIComponent(stop.runId)}&ok=draft_tour`;
+        router.replace(href, { scroll: false });
         return;
       }
       setSaved(true);
@@ -403,6 +422,13 @@ export function TourTimesStopCard({
       {error ? (
         <p className="admin-banner error" role="alert">
           {error}
+        </p>
+      ) : null}
+      {savedDraft ? (
+        <p className="admin-banner ok" role="status">
+          Saved to the waiting list. Nothing has changed for players yet.{" "}
+          <a href={`/admin/shows/${stop.productionId}`}>Open the show page</a> to
+          Save or Discard.
         </p>
       ) : null}
       {saved ? (

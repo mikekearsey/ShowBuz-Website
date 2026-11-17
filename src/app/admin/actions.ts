@@ -41,6 +41,17 @@ import {
 } from "@/lib/admin/coverage";
 import { errorCode, errorText, isMissingSchema, plainAdminError } from "@/lib/admin/schema";
 import { safeAdminPath } from "@/lib/admin/safe-path";
+import {
+  discardScheduleDraft,
+  draftAddStartsAt,
+  formatDraftCurtainLine,
+  getScheduleDraft,
+  getScheduleDraftForWrite,
+  mapSaveDraftError,
+  saveScheduleDraft,
+  upsertScheduleDraftItem,
+  type ScheduleDraftCurtain,
+} from "@/lib/admin/schedule-draft";
 import { adminCookieName, isAllowedAdminEmail } from "@/lib/admin/session";
 import { createAdminSupabaseServerClient } from "@/lib/admin/supabase/server";
 import {
@@ -212,7 +223,7 @@ function editCurtainErrorFlag(error: unknown): {
 
 
 export async function addCurtainAction(formData: FormData) {
-  await requireAdminAccess();
+  const { email } = await requireAdminAccess();
   const productionId = String(formData.get("productionId") ?? "");
   const date = String(formData.get("date") ?? "");
   const time = String(formData.get("time") ?? "");
@@ -227,6 +238,31 @@ export async function addCurtainAction(formData: FormData) {
   if (!productionId || !date || !time) {
     redirect(showPagePath(productionId, { error: "curtain" }, keep));
   }
+
+  // Draft mode (flag ON): waiting list only. Flag OFF / RPC missing → today's path.
+  // Unknown read (network etc.) must not fall through to the live catalogue.
+  const draft = await getScheduleDraftForWrite(productionId);
+  if ("unknown" in draft) {
+    redirect(showPagePath(productionId, { error: "draft_check" }, keep));
+  }
+  if (draft.flagOn) {
+    try {
+      await upsertScheduleDraftItem({
+        catalogProductionId: productionId,
+        op: "add",
+        clientKey: crypto.randomUUID(),
+        startsAt: draftAddStartsAt(date, time),
+        endsAt: null,
+        venueOverride: venueName.trim() || null,
+        notes: null,
+        setBy: email || "admin-site",
+      });
+    } catch {
+      redirect(showPagePath(productionId, { error: "curtain" }, keep));
+    }
+    redirect(showPagePath(productionId, { ok: "draft_add" }, keep));
+  }
+
   try {
     await addCurtain({
       productionId,
@@ -243,16 +279,46 @@ export async function addCurtainAction(formData: FormData) {
 }
 
 export async function deleteCurtainAction(formData: FormData) {
-  await requireAdminAccess();
+  const { email } = await requireAdminAccess();
   const productionId = String(formData.get("productionId") ?? "");
   const curtainId = String(formData.get("curtainId") ?? "");
+  const clientKey = String(formData.get("clientKey") ?? "").trim();
   const keep = {
     month: String(formData.get("month") ?? "").trim(),
     venue: String(formData.get("venue") ?? "").trim(),
   };
-  if (!productionId || !curtainId) {
+  if (!productionId || (!curtainId && !clientKey)) {
     redirect("/admin");
   }
+
+  const draft = await getScheduleDraftForWrite(productionId);
+  if ("unknown" in draft) {
+    redirect(showPagePath(productionId, { error: "draft_check" }, keep));
+  }
+  if (draft.flagOn) {
+    try {
+      if (clientKey) {
+        // Pending Add then Remove → SQL nets the item away (drops it).
+        await upsertScheduleDraftItem({
+          catalogProductionId: productionId,
+          op: "remove",
+          clientKey,
+          setBy: email || "admin-site",
+        });
+      } else {
+        await upsertScheduleDraftItem({
+          catalogProductionId: productionId,
+          op: "remove",
+          catalogPerformanceId: curtainId,
+          setBy: email || "admin-site",
+        });
+      }
+    } catch {
+      redirect(showPagePath(productionId, { error: "delete" }, keep));
+    }
+    redirect(showPagePath(productionId, { ok: "draft_delete" }, keep));
+  }
+
   try {
     await suppressCurtain(curtainId);
   } catch {
@@ -279,7 +345,15 @@ export async function editCurtainTimeAction(formData: FormData) {
     redirect(showPagePath(productionId, { error: "edit_bad_time" }, keep));
   }
   try {
+    // Same RPC always — SQL writes to the draft when the switch is ON.
     const result = await editCurtainTime(curtainId, newTime, email || "admin-site");
+    if (result.draft) {
+      redirect(
+        showPagePath(productionId, { ok: "draft_edit" }, keep, {
+          new: formatLondonTime(result.new_starts_at),
+        }),
+      );
+    }
     const shows = Array.isArray(result.shows) ? result.shows : [];
     const fixer = shows.some((row) => row.is_fixer_owned);
     const n = Number(result.diary_rows_moved);
@@ -311,7 +385,7 @@ export async function editCurtainTimeAction(formData: FormData) {
 }
 
 export async function restoreCurtainAction(formData: FormData) {
-  await requireAdminAccess();
+  const { email } = await requireAdminAccess();
   const productionId = String(formData.get("productionId") ?? "");
   const curtainId = String(formData.get("curtainId") ?? "");
   const keep = {
@@ -321,6 +395,25 @@ export async function restoreCurtainAction(formData: FormData) {
   if (!productionId || !curtainId) {
     redirect("/admin");
   }
+
+  const draft = await getScheduleDraftForWrite(productionId);
+  if ("unknown" in draft) {
+    redirect(showPagePath(productionId, { error: "draft_check" }, keep));
+  }
+  if (draft.flagOn) {
+    try {
+      await upsertScheduleDraftItem({
+        catalogProductionId: productionId,
+        op: "restore",
+        catalogPerformanceId: curtainId,
+        setBy: email || "admin-site",
+      });
+    } catch {
+      redirect(showPagePath(productionId, { error: "restore" }, keep));
+    }
+    redirect(showPagePath(productionId, { ok: "draft_restore" }, keep));
+  }
+
   try {
     await restoreCurtain(curtainId);
   } catch {
@@ -579,7 +672,8 @@ export async function saveTourStopTimesAction(input: {
   /** The stop's show. Only used to refresh that show's page after the save. */
   productionId?: string;
   datesTimes: TourCurtainStamp[];
-}): Promise<{ ok: true } | { ok: false; error: string }> {
+}): Promise<{ ok: true; draft?: boolean } | { ok: false; error: string }> {
+  let draftMode = false;
   try {
     const { email } = await requireAdminAccess();
     if (!isUuid(input.runId)) {
@@ -594,6 +688,11 @@ export async function saveTourStopTimesAction(input: {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) {
         return { ok: false, error: "Each curtain needs a date and HH:MM time." };
       }
+    }
+    // Same RPC always — SQL writes to the draft when the switch is ON.
+    if (typeof input.productionId === "string" && isUuid(input.productionId)) {
+      const draft = await getScheduleDraft(input.productionId);
+      draftMode = draft.flagOn;
     }
     await setTourStopTimes({
       runId: input.runId,
@@ -613,5 +712,95 @@ export async function saveTourStopTimesAction(input: {
   if (typeof input.productionId === "string" && isUuid(input.productionId)) {
     revalidatePath(`/admin/shows/${input.productionId}`);
   }
-  return { ok: true };
+  return { ok: true, draft: draftMode };
+}
+
+export async function saveScheduleDraftAction(input: {
+  productionId: string;
+  message?: string;
+  send: boolean;
+  month?: string;
+  venue?: string;
+}): Promise<
+  | { ok: true; applied_count: number; send: boolean }
+  | {
+      ok: false;
+      error: string;
+      detail?: string;
+      curtains?: ScheduleDraftCurtain[];
+    }
+> {
+  try {
+    const { email } = await requireAdminAccess();
+    if (!isUuid(input.productionId)) {
+      return { ok: false, error: "save_fail", detail: "Save failed. Nothing was changed." };
+    }
+    const draft = await getScheduleDraft(input.productionId);
+    if (!draft.flagOn) {
+      return {
+        ok: false,
+        error: "save_missing",
+        detail: "Save isn't switched on for this database yet — nothing was changed.",
+      };
+    }
+    const result = await saveScheduleDraft({
+      catalogProductionId: input.productionId,
+      message: input.message?.trim() || null,
+      setBy: email || "admin-site",
+      send: input.send,
+    });
+    revalidatePath(`/admin/shows/${input.productionId}`);
+    revalidatePath("/admin/tour-times");
+    revalidatePath("/admin/touring");
+    revalidatePath("/admin/resident");
+    return {
+      ok: true,
+      applied_count: result.applied_count,
+      send: result.p_send,
+    };
+  } catch (error) {
+    if (isNextRedirectError(error)) throw error;
+    const mapped = mapSaveDraftError(error);
+    const curtainLines =
+      mapped.curtains && mapped.curtains.length > 0
+        ? mapped.curtains.map((c) => `• ${formatDraftCurtainLine(c)}`).join("\n")
+        : "";
+    const detail =
+      mapped.detail && curtainLines && !mapped.detail.includes("•")
+        ? `${mapped.detail}\n${curtainLines}`
+        : mapped.detail;
+    return {
+      ok: false,
+      error: mapped.error,
+      detail,
+      curtains: mapped.curtains,
+    };
+  }
+}
+
+export async function discardScheduleDraftAction(input: {
+  productionId: string;
+  month?: string;
+  venue?: string;
+}): Promise<
+  | { ok: true; item_count: number }
+  | { ok: false; detail: string }
+> {
+  try {
+    await requireAdminAccess();
+    if (!isUuid(input.productionId)) {
+      return { ok: false, detail: "Could not discard. Nothing was changed." };
+    }
+    const result = await discardScheduleDraft(input.productionId);
+    const itemCount = Number(result.item_count) || 0;
+    revalidatePath(`/admin/shows/${input.productionId}`);
+    revalidatePath("/admin/tour-times");
+    return { ok: true, item_count: itemCount };
+  } catch (error) {
+    if (isNextRedirectError(error)) throw error;
+    return {
+      ok: false,
+      detail: plainAdminError(error) || "Could not discard. Nothing was changed.",
+    };
+  }
 }

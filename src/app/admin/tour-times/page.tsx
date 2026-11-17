@@ -4,6 +4,7 @@ import { AdminKindTabs } from "@/components/admin/AdminKindTabs";
 import { TourTimesStopCard } from "@/components/admin/TourTimesStopCard";
 import { requireAdminAccess } from "@/lib/admin/admin-access";
 import { loadCatalogReview } from "@/lib/admin/catalog-review";
+import { getScheduleDraft } from "@/lib/admin/schedule-draft";
 import {
   formatCurtainPreview,
   formatStopDateRange,
@@ -35,6 +36,23 @@ export default async function AdminTourTimesPage() {
   const disagrees = snapshot.available ? snapshot.robotDisagrees : [];
   const laterCount = snapshot.available ? snapshot.laterCount : 0;
   const filledToday = snapshot.available ? snapshot.filledToday : 0;
+
+  // Read the draft switch per production shown here (any error → treated as OFF).
+  const productionIds = [
+    ...new Set([
+      ...needs.map((stop) => stop.productionId),
+      ...disagrees.map((row) => row.productionId),
+    ]),
+  ];
+  const draftSnaps = await Promise.all(
+    productionIds.map(async (productionId) => ({
+      productionId,
+      draft: await getScheduleDraft(productionId),
+    })),
+  );
+  const waitingShows = draftSnaps.filter(
+    (row) => row.draft.flagOn && row.draft.unsaved_count > 0,
+  );
 
   return (
     <main>
@@ -80,6 +98,35 @@ export default async function AdminTourTimesPage() {
           Tour times is not available on this server yet. Apply the R2a migration
           on the test copy first.
         </p>
+      ) : null}
+
+      {waitingShows.length > 0 ? (
+        <div className="admin-banner ok" role="status">
+          <p>
+            {waitingShows.length} tour{" "}
+            {waitingShows.length === 1 ? "show has" : "shows have"} unsaved
+            schedule changes. Open the show page to Save or Discard.
+          </p>
+          <ul className="admin-draft-error-list">
+            {waitingShows.map((row) => {
+              const name =
+                needs.find((s) => s.productionId === row.productionId)
+                  ?.productionName ??
+                disagrees.find((s) => s.productionId === row.productionId)
+                  ?.productionName ??
+                "Show";
+              const count = row.draft.flagOn ? row.draft.unsaved_count : 0;
+              return (
+                <li key={row.productionId}>
+                  <Link href={`/admin/shows/${row.productionId}`}>
+                    {name}
+                  </Link>
+                  {` — ${count} unsaved change${count === 1 ? "" : "s"}`}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       ) : null}
 
       {snapshot.available ? (

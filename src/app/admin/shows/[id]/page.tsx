@@ -9,6 +9,7 @@ import {
 import { CurtainRow } from "@/components/admin/CurtainRow";
 import { OfficialTourLink } from "@/components/admin/OfficialTourLink";
 import { RefreshScrapeDialog } from "@/components/admin/RefreshScrapeDialog";
+import { ScheduleDraftPanel } from "@/components/admin/ScheduleDraftPanel";
 import { TourStops } from "@/components/admin/TourStops";
 import { TourTimesStopCard } from "@/components/admin/TourTimesStopCard";
 import { requireAdminAccess } from "@/lib/admin/admin-access";
@@ -34,6 +35,14 @@ import {
 } from "@/lib/admin/coverage";
 import { formatStopCoverage } from "@/lib/admin/labels";
 import { formatAdminDate, formatAdminDateTime, formatLondonTime, londonYmd, londonYearMonth } from "@/lib/admin/london";
+import {
+  draftItemTag,
+  getScheduleDraft,
+  itemsByCatalogId,
+  pendingAddItems,
+  type ScheduleDraftItem,
+  type ScheduleDraftOn,
+} from "@/lib/admin/schedule-draft";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -79,6 +88,12 @@ function notice(value: string | undefined): string | null {
       return "Curtain restored and locked.";
     case "confirm":
       return "This month is confirmed. Future scrapes will not change these curtains or add more in this month.";
+    case "draft_add":
+    case "draft_delete":
+    case "draft_restore":
+    case "draft_edit":
+    case "draft_tour":
+      return "Saved to the waiting list. Nothing has changed for players yet.";
     default:
       return null;
   }
@@ -138,6 +153,8 @@ function errorNotice(value: string | undefined): string | null {
       return "That curtain is removed — restore it or pick a live one.";
     case "edit_fail":
       return "Edit time failed — nothing was changed.";
+    case "draft_check":
+      return "Couldn't check the waiting list. Nothing was changed — try again.";
     default:
       return null;
   }
@@ -148,6 +165,11 @@ function standMonthHref(productionId: string, run: CatalogVenueRun): string {
   return `/admin/shows/${productionId}?month=${month}&venue=${encodeURIComponent(run.id)}`;
 }
 
+type CalendarCurtain = CatalogPerformance & {
+  draftTag?: string | null;
+  clientKey?: string | null;
+};
+
 function CalendarGrid({
   cells,
   byDay,
@@ -155,14 +177,17 @@ function CalendarGrid({
   monthConfirmed,
   yearMonth,
   venueId,
+  draftMode,
 }: {
   cells: Array<{ day: number | null; ymd: string | null }>;
-  byDay: Map<string, CatalogPerformance[]>;
+  byDay: Map<string, CalendarCurtain[]>;
   productionId: string;
   monthConfirmed: boolean;
   /** Month in view and picked stop, so Remove comes back to the same place. */
   yearMonth: string;
   venueId: string | null;
+  /** schedule_change_admin_draft is ON for this show. */
+  draftMode?: boolean;
 }) {
   return (
     <div className={`admin-cal fit-page${monthConfirmed ? " confirmed" : ""}`}>
@@ -190,7 +215,7 @@ function CalendarGrid({
             <div className="admin-cal-curtains">
               {curtains.map((curtain) => (
                 <CurtainRow
-                  key={curtain.id}
+                  key={curtain.clientKey ? `draft-${curtain.clientKey}` : curtain.id}
                   productionId={productionId}
                   curtainId={curtain.id}
                   startsAt={curtain.starts_at}
@@ -198,6 +223,9 @@ function CalendarGrid({
                   isFuture={new Date(curtain.starts_at).getTime() > Date.now()}
                   returnMonth={yearMonth}
                   returnVenue={venueId}
+                  draftTag={curtain.draftTag}
+                  draftMode={draftMode}
+                  clientKey={curtain.clientKey}
                 />
               ))}
             </div>
@@ -211,6 +239,49 @@ function CalendarGrid({
       })}
     </div>
   );
+}
+
+function mergeDraftIntoCalendar(
+  visible: CatalogPerformance[],
+  draftItems: ScheduleDraftItem[],
+): Map<string, CalendarCurtain[]> {
+  const byId = itemsByCatalogId(draftItems);
+  const byDay = new Map<string, CalendarCurtain[]>();
+
+  for (const row of visible) {
+    const pending = byId.get(row.id);
+    const tagged: CalendarCurtain = {
+      ...row,
+      draftTag: pending ? draftItemTag(pending) : null,
+    };
+    const ymd = londonYmd(row.starts_at);
+    const list = byDay.get(ymd) ?? [];
+    list.push(tagged);
+    byDay.set(ymd, list);
+  }
+
+  for (const add of pendingAddItems(draftItems)) {
+    if (!add.starts_at || !add.client_key) continue;
+    const ymd = londonYmd(add.starts_at);
+    const list = byDay.get(ymd) ?? [];
+    list.push({
+      id: `draft-add:${add.client_key}`,
+      production_id: "",
+      starts_at: add.starts_at,
+      venue_name: add.venue_name ?? add.venue_override ?? "",
+      venue_address: null,
+      venue_city: null,
+      source: "admin",
+      draftTag: draftItemTag(add),
+      clientKey: add.client_key,
+    });
+    byDay.set(ymd, list);
+  }
+
+  for (const list of byDay.values()) {
+    list.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  }
+  return byDay;
 }
 
 export default async function AdminShowPage({
@@ -237,7 +308,7 @@ export default async function AdminShowPage({
   const production = await getProduction(id);
   if (!production) notFound();
 
-  const [performances, storedVenueRuns, coverageSnap] = await Promise.all([
+  const [performances, storedVenueRuns, coverageSnap, scheduleDraft] = await Promise.all([
     listPerformances(id),
     production.listing_kind === "touring" ? listVenueRuns(id) : Promise.resolve([] as CatalogVenueRun[]),
     production.listing_kind === "touring"
@@ -246,8 +317,12 @@ export default async function AdminShowPage({
           byId: new Map<string, TourCoverage>(),
         }))
       : Promise.resolve({ available: true, byId: new Map<string, TourCoverage>() }),
+    getScheduleDraft(id),
   ]);
   const coverage = coverageSnap.byId.get(id) ?? null;
+  const draftOn: ScheduleDraftOn | null = scheduleDraft.flagOn ? scheduleDraft : null;
+  const draftItems = draftOn?.items ?? [];
+  const draftByCatalog = itemsByCatalogId(draftItems);
   const visible = performances.filter((row) => !isSuppressed(row));
   const suppressed = performances.filter((row) => isSuppressed(row));
   const touring = production.listing_kind === "touring";
@@ -289,16 +364,21 @@ export default async function AdminShowPage({
     month = Number(selectedVenue.start_date.slice(5, 7));
   }
 
-  const byDay = new Map<string, CatalogPerformance[]>();
-  for (const row of visible) {
-    const ymd = londonYmd(row.starts_at);
-    const list = byDay.get(ymd) ?? [];
-    list.push(row);
-    byDay.set(ymd, list);
-  }
-  for (const list of byDay.values()) {
-    list.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-  }
+  const byDay = draftOn
+    ? mergeDraftIntoCalendar(visible, draftItems)
+    : (() => {
+        const map = new Map<string, CalendarCurtain[]>();
+        for (const row of visible) {
+          const ymd = londonYmd(row.starts_at);
+          const list = map.get(ymd) ?? [];
+          list.push(row);
+          map.set(ymd, list);
+        }
+        for (const list of map.values()) {
+          list.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+        }
+        return map;
+      })();
 
   const prev = shiftMonth(year, month, -1);
   const next = shiftMonth(year, month, 1);
@@ -377,6 +457,7 @@ export default async function AdminShowPage({
         monthConfirmed={monthConfirmed}
         yearMonth={yearMonth}
         venueId={selectedVenue?.id ?? null}
+        draftMode={Boolean(draftOn)}
       />
     </div>
   );
@@ -459,6 +540,15 @@ export default async function AdminShowPage({
         </div>
       ) : null}
 
+      {draftOn ? (
+        <ScheduleDraftPanel
+          productionId={production.id}
+          draft={draftOn}
+          returnMonth={yearMonth}
+          returnVenue={selectedVenue?.id ?? null}
+        />
+      ) : null}
+
       {touring ? <TourStops productionId={production.id} runs={venueRuns} /> : null}
 
       {touring && venueRuns.length > 0 ? (
@@ -536,28 +626,33 @@ export default async function AdminShowPage({
         <section className="admin-removed">
           <h2>Removed, locked against refresh</h2>
           <ul>
-            {suppressed.map((curtain) => (
-              <li key={curtain.id}>
-                {formatAdminDate(londonYmd(curtain.starts_at))} {formatLondonTime(curtain.starts_at)}
-                {curtain.venue_name ? ` · ${curtain.venue_name}` : ""}
-                <form action={restoreCurtainAction}>
-                  <input type="hidden" name="productionId" value={production.id} />
-                  <input type="hidden" name="curtainId" value={curtain.id} />
-                  {/* Come back on the restored curtain's own month. */}
-                  <input
-                    type="hidden"
-                    name="month"
-                    value={londonYmd(curtain.starts_at).slice(0, 7)}
-                  />
-                  {selectedVenue ? (
-                    <input type="hidden" name="venue" value={selectedVenue.id} />
-                  ) : null}
-                  <button type="submit" className="admin-tiny">
-                    Restore
-                  </button>
-                </form>
-              </li>
-            ))}
+            {suppressed.map((curtain) => {
+              const pending = draftByCatalog.get(curtain.id);
+              const tag = pending ? draftItemTag(pending) : null;
+              return (
+                <li key={curtain.id}>
+                  {formatAdminDate(londonYmd(curtain.starts_at))} {formatLondonTime(curtain.starts_at)}
+                  {curtain.venue_name ? ` · ${curtain.venue_name}` : ""}
+                  {tag ? <span className="admin-curtain-draft-tag"> {tag}</span> : null}
+                  <form action={restoreCurtainAction}>
+                    <input type="hidden" name="productionId" value={production.id} />
+                    <input type="hidden" name="curtainId" value={curtain.id} />
+                    {/* Come back on the restored curtain's own month. */}
+                    <input
+                      type="hidden"
+                      name="month"
+                      value={londonYmd(curtain.starts_at).slice(0, 7)}
+                    />
+                    {selectedVenue ? (
+                      <input type="hidden" name="venue" value={selectedVenue.id} />
+                    ) : null}
+                    <button type="submit" className="admin-tiny">
+                      Restore
+                    </button>
+                  </form>
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}
