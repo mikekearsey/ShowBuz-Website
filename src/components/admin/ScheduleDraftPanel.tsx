@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
+  acceptScheduleSuggestionAction,
   discardScheduleDraftAction,
+  rejectScheduleSuggestionAction,
   saveScheduleDraftAction,
 } from "@/app/admin/actions";
 import { AdminChoiceCard } from "@/components/admin/AdminChoiceCard";
@@ -13,8 +15,11 @@ import {
   formatDraftCurtainLine,
   formatPendingStopLine,
   formatQuietRemoveBlock,
+  formatSuggestionCurtainLine,
+  formatSuggestionKindLabel,
   type ScheduleDraftCurtain,
   type ScheduleDraftOn,
+  type ScheduleDraftSuggestion,
 } from "@/lib/admin/schedule-draft";
 
 export function ScheduleDraftPanel({
@@ -39,6 +44,10 @@ export function ScheduleDraftPanel({
   const [quietMoveConfirm, setQuietMoveConfirm] = useState<{
     totalBooked: number;
   } | null>(null);
+  /** Accept refused with conflict — show banner on that suggestion id. */
+  const [forcedConflictIds, setForcedConflictIds] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   // Curtain changes plus Tour Times stops waiting to be marked done. A stop
   // can wait on its own (its typed times already match the live curtains).
@@ -46,6 +55,7 @@ export function ScheduleDraftPanel({
   const pendingStops = draft.pending_stops;
   // I5: list curtain changes under the count (stops stay on the note below).
   const waitingCurtains = draftWaitingCurtainLines(draft.items, 10);
+  const suggestions = draft.suggestions;
   const disabled = pending || unsaved === 0;
 
   function keepPath(): { month?: string; venue?: string } {
@@ -137,6 +147,67 @@ export function ScheduleDraftPanel({
     });
   }
 
+  function suggestionShowsConflict(suggestion: ScheduleDraftSuggestion): boolean {
+    return (
+      Boolean(suggestion.conflicts_with_item_id) ||
+      forcedConflictIds.has(suggestion.id)
+    );
+  }
+
+  function runAccept(suggestion: ScheduleDraftSuggestion, useWebsite = false) {
+    setStatus(null);
+    setFixerPublishNote(null);
+    setError(null);
+    startTransition(async () => {
+      const result = await acceptScheduleSuggestionAction({
+        productionId,
+        itemId: suggestion.id,
+        useWebsiteVersion: useWebsite,
+      });
+      if (!result.ok) {
+        if (result.conflicts) {
+          setForcedConflictIds((prev) => new Set(prev).add(suggestion.id));
+        }
+        setError(result.detail ?? "Couldn't update that find. Nothing was changed.");
+        return;
+      }
+      setForcedConflictIds((prev) => {
+        const next = new Set(prev);
+        next.delete(suggestion.id);
+        return next;
+      });
+      setStatus(
+        useWebsite
+          ? "Using the website's version. It is now a waiting change — Save to apply."
+          : "Accepted. It is now a waiting change — Save to apply.",
+      );
+      router.refresh();
+    });
+  }
+
+  function runReject(suggestion: ScheduleDraftSuggestion) {
+    setStatus(null);
+    setFixerPublishNote(null);
+    setError(null);
+    startTransition(async () => {
+      const result = await rejectScheduleSuggestionAction({
+        productionId,
+        itemId: suggestion.id,
+      });
+      if (!result.ok) {
+        setError(result.detail ?? "Couldn't update that find. Nothing was changed.");
+        return;
+      }
+      setForcedConflictIds((prev) => {
+        const next = new Set(prev);
+        next.delete(suggestion.id);
+        return next;
+      });
+      setStatus("Rejected. That find was cleared from the list.");
+      router.refresh();
+    });
+  }
+
   return (
     <section className="admin-draft-panel" aria-label="Unsaved schedule changes">
       <div className="admin-draft-banner">
@@ -177,12 +248,6 @@ export function ScheduleDraftPanel({
         {draft.stale_count > 0 ? (
           <p className="admin-draft-stale">
             Some curtains changed since you edited them. Check before saving.
-          </p>
-        ) : null}
-        {draft.suggestions.length > 0 ? (
-          <p className="admin-draft-note">
-            Scrape suggestions are waiting (Accept comes later). They are not
-            saved with these buttons yet.
           </p>
         ) : null}
 
@@ -255,6 +320,96 @@ export function ScheduleDraftPanel({
           </button>
         </div>
       </div>
+
+      {suggestions.length > 0 ? (
+        <div
+          className="admin-draft-suggestions"
+          aria-label="Finds from theatre websites"
+        >
+          <p className="admin-draft-suggestions-count">
+            {suggestions.length} find{suggestions.length === 1 ? "" : "s"} from
+            theatre websites
+          </p>
+          <p className="admin-draft-note">
+            These are not unsaved changes until you Accept. Nothing goes live
+            until you Save.
+          </p>
+          <ul className="admin-draft-suggestions-list">
+            {suggestions.map((suggestion) => {
+              const conflict = suggestionShowsConflict(suggestion);
+              return (
+                <li key={suggestion.id} className="admin-draft-suggestion-card">
+                  <p className="admin-draft-suggestion-label">
+                    Found on theatre website
+                  </p>
+                  <p className="admin-draft-suggestion-kind">
+                    {formatSuggestionKindLabel(
+                      suggestion.suggestion_kind,
+                      suggestion,
+                    )}
+                  </p>
+                  <p className="admin-draft-suggestion-curtain">
+                    {formatSuggestionCurtainLine(suggestion)}
+                  </p>
+                  {suggestion.op === "remove" &&
+                  suggestion.suggestion_kind === "gospel_absent" ? (
+                    <p className="admin-draft-note">
+                      Accept turns this into a waiting Remove. The usual Save
+                      rules apply if a player has bookings on it.
+                    </p>
+                  ) : null}
+                  {conflict ? (
+                    <div
+                      className="admin-draft-suggestion-conflict"
+                      role="status"
+                    >
+                      <p>You already have a waiting change for this curtain.</p>
+                      <div className="admin-draft-suggestion-actions">
+                        <button
+                          type="button"
+                          className="admin-ghost"
+                          disabled={pending}
+                          onClick={() => runReject(suggestion)}
+                        >
+                          {pending ? "Working…" : "Keep my change"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => runAccept(suggestion, true)}
+                        >
+                          {pending ? "Working…" : "Use the website's version"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="admin-draft-suggestion-actions">
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => runAccept(suggestion, false)}
+                      >
+                        {pending ? "Working…" : "Accept"}
+                      </button>
+                      <button
+                        type="button"
+                        className="admin-ghost"
+                        disabled={pending}
+                        onClick={() => runReject(suggestion)}
+                      >
+                        {pending ? "Working…" : "Reject"}
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="admin-draft-note">
+            Rejected finds may come back after the next website check.
+          </p>
+        </div>
+      ) : null}
 
       {status ? (
         <p className="admin-banner ok" role="status">

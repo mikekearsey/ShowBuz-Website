@@ -1661,6 +1661,79 @@
   font-size: 13px;
 }
 
+/* R7b: scrape / gospel suggestions (separate from unsaved changes) */
+.admin-draft-suggestions {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent);
+  border-radius: var(--radius-field);
+  background: color-mix(in srgb, var(--text-muted) 6%, var(--surface));
+}
+
+.admin-draft-suggestions-count {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.admin-draft-suggestions-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.admin-draft-suggestion-card {
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--text-muted) 28%, transparent);
+  border-radius: var(--radius-field);
+  background: var(--surface);
+}
+
+.admin-draft-suggestion-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.admin-draft-suggestion-kind {
+  margin: var(--space-1) 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.admin-draft-suggestion-curtain {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.admin-draft-suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+}
+
+.admin-draft-suggestion-conflict {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2);
+  border: 1px solid color-mix(in srgb, #b45309 30%, transparent);
+  border-radius: var(--radius-field);
+  background: color-mix(in srgb, #b45309 10%, var(--surface));
+  font-size: 14px;
+}
+
+.admin-draft-suggestion-conflict > p {
+  margin: 0;
+}
+
 .admin-curtain-draft-tag {
   display: block;
   margin-top: 2px;

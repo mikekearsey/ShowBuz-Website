@@ -43,12 +43,16 @@ import {
 import { errorCode, errorText, isMissingSchema, plainAdminError } from "@/lib/admin/schema";
 import { safeAdminPath } from "@/lib/admin/safe-path";
 import {
+  acceptScheduleSuggestion,
+  acceptScheduleSuggestionReplacing,
   discardScheduleDraft,
   draftAddStartsAt,
   formatDraftCurtainLine,
   getScheduleDraft,
   getScheduleDraftForWrite,
   mapSaveDraftError,
+  mapSuggestionActionError,
+  rejectScheduleSuggestion,
   saveScheduleDraft,
   upsertScheduleDraftItem,
   type ScheduleDraftCurtain,
@@ -853,5 +857,77 @@ export async function discardScheduleDraftAction(input: {
       ok: false,
       detail: plainAdminError(error) || "Could not discard. Nothing was changed.",
     };
+  }
+}
+
+export async function acceptScheduleSuggestionAction(input: {
+  productionId: string;
+  itemId: string;
+  /**
+   * R7b-2: true = "Use the website's version" — one-step replace RPC that
+   * drops the conflicting human waiting change and promotes the find.
+   */
+  useWebsiteVersion?: boolean;
+}): Promise<
+  | { ok: true }
+  | { ok: false; detail: string; conflicts?: boolean }
+> {
+  try {
+    const { email } = await requireAdminAccess();
+    if (!isUuid(input.productionId) || !isUuid(input.itemId)) {
+      return {
+        ok: false,
+        detail: "Couldn't update that find. Nothing was changed.",
+      };
+    }
+    const setBy = email || "admin-site";
+    if (input.useWebsiteVersion) {
+      await acceptScheduleSuggestionReplacing({
+        itemId: input.itemId,
+        setBy,
+      });
+    } else {
+      await acceptScheduleSuggestion({
+        itemId: input.itemId,
+        setBy,
+      });
+    }
+    revalidatePath(`/admin/shows/${input.productionId}`);
+    revalidatePath("/admin/tour-times");
+    return { ok: true };
+  } catch (error) {
+    if (isNextRedirectError(error)) throw error;
+    const mapped = mapSuggestionActionError(error);
+    return {
+      ok: false,
+      detail: mapped.detail,
+      conflicts: mapped.conflicts,
+    };
+  }
+}
+
+export async function rejectScheduleSuggestionAction(input: {
+  productionId: string;
+  itemId: string;
+}): Promise<{ ok: true } | { ok: false; detail: string }> {
+  try {
+    const { email } = await requireAdminAccess();
+    if (!isUuid(input.productionId) || !isUuid(input.itemId)) {
+      return {
+        ok: false,
+        detail: "Couldn't update that find. Nothing was changed.",
+      };
+    }
+    await rejectScheduleSuggestion({
+      itemId: input.itemId,
+      setBy: email || "admin-site",
+    });
+    revalidatePath(`/admin/shows/${input.productionId}`);
+    revalidatePath("/admin/tour-times");
+    return { ok: true };
+  } catch (error) {
+    if (isNextRedirectError(error)) throw error;
+    const mapped = mapSuggestionActionError(error);
+    return { ok: false, detail: mapped.detail };
   }
 }

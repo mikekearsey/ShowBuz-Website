@@ -80,6 +80,29 @@ export type ScheduleDraftPendingStop = {
 
 export type ScheduleDraftOff = { flagOn: false };
 
+/** Scrape / gospel find waiting for Accept (R7b). Not an unsaved change yet. */
+export type ScheduleSuggestionKind =
+  | "scrape_add"
+  | "scrape_move"
+  | "gospel_absent";
+
+export type ScheduleDraftSuggestion = {
+  id: string;
+  op: ScheduleDraftOp;
+  suggestion_kind: ScheduleSuggestionKind;
+  catalog_performance_id: string | null;
+  client_key: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
+  venue_override: string | null;
+  venue_name: string | null;
+  original_starts_at: string | null;
+  snapshot_starts_at: string | null;
+  snapshot_venue_name: string | null;
+  /** Human waiting item that covers the same curtain, if any. */
+  conflicts_with_item_id: string | null;
+};
+
 export type ScheduleDraftOn = {
   flagOn: true;
   catalog_production_id: string;
@@ -91,7 +114,7 @@ export type ScheduleDraftOn = {
   items: ScheduleDraftItem[];
   booked_curtains: ScheduleDraftCurtain[];
   quiet_remove_refused: ScheduleDraftCurtain[];
-  suggestions: unknown[];
+  suggestions: ScheduleDraftSuggestion[];
   /** Empty on a database without the G2 migration. */
   pending_stops: ScheduleDraftPendingStop[];
 };
@@ -298,6 +321,100 @@ function asPendingStops(value: unknown): ScheduleDraftPendingStop[] {
   return out;
 }
 
+function asSuggestionKind(value: unknown): ScheduleSuggestionKind | null {
+  const kind = String(value ?? "").toLowerCase();
+  if (
+    kind === "scrape_add" ||
+    kind === "scrape_move" ||
+    kind === "gospel_absent"
+  ) {
+    return kind;
+  }
+  return null;
+}
+
+function asSuggestions(
+  value: unknown,
+  humanItems: ScheduleDraftItem[],
+): ScheduleDraftSuggestion[] {
+  if (!Array.isArray(value)) return [];
+  const byPerf = new Map<string, string>();
+  const byClientKey = new Map<string, string>();
+  for (const item of humanItems) {
+    if (item.catalog_performance_id) {
+      byPerf.set(item.catalog_performance_id, item.id);
+    }
+    if (item.client_key) {
+      byClientKey.set(item.client_key, item.id);
+    }
+  }
+  const out: ScheduleDraftSuggestion[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object") continue;
+    const row = raw as Record<string, unknown>;
+    const kind = asSuggestionKind(row.suggestion_kind);
+    if (!kind) continue;
+    const id = typeof row.id === "string" ? row.id : "";
+    if (!id) continue;
+    const op = String(row.op ?? "").toLowerCase();
+    if (
+      op !== "add" &&
+      op !== "remove" &&
+      op !== "restore" &&
+      op !== "edit_time" &&
+      op !== "edit_details"
+    ) {
+      continue;
+    }
+    const catalogPerformanceId =
+      typeof row.catalog_performance_id === "string"
+        ? row.catalog_performance_id
+        : null;
+    const clientKey =
+      typeof row.client_key === "string" ? row.client_key : null;
+    const conflictId =
+      (catalogPerformanceId && byPerf.get(catalogPerformanceId)) ||
+      (clientKey && !catalogPerformanceId
+        ? byClientKey.get(clientKey)
+        : undefined) ||
+      null;
+    const venueName =
+      typeof row.venue_override === "string" && row.venue_override.trim()
+        ? row.venue_override
+        : typeof row.venue_name === "string"
+          ? row.venue_name
+          : typeof row.snapshot_venue_name === "string"
+            ? row.snapshot_venue_name
+            : null;
+    out.push({
+      id,
+      op,
+      suggestion_kind: kind,
+      catalog_performance_id: catalogPerformanceId,
+      client_key: clientKey,
+      starts_at: typeof row.starts_at === "string" ? row.starts_at : null,
+      ends_at: typeof row.ends_at === "string" ? row.ends_at : null,
+      venue_override:
+        typeof row.venue_override === "string" ? row.venue_override : null,
+      venue_name: venueName,
+      original_starts_at:
+        typeof row.original_starts_at === "string"
+          ? row.original_starts_at
+          : null,
+      snapshot_starts_at:
+        typeof row.snapshot_starts_at === "string"
+          ? row.snapshot_starts_at
+          : null,
+      snapshot_venue_name:
+        typeof row.snapshot_venue_name === "string"
+          ? row.snapshot_venue_name
+          : null,
+      conflicts_with_item_id: conflictId,
+    });
+  }
+  return out;
+}
+
 /** Curtain changes plus Tour Times stops waiting for Save. */
 export function draftWaitingCount(draft: ScheduleDraftOn): number {
   return draft.unsaved_count + draft.pending_stops.length;
@@ -484,6 +601,7 @@ function parseScheduleDraftGet(
   if (!raw?.schedule_change_admin_draft) {
     return { flagOn: false };
   }
+  const items = asItems(raw.items);
   return {
     flagOn: true,
     catalog_production_id: catalogProductionId,
@@ -491,10 +609,10 @@ function parseScheduleDraftGet(
     unsaved_count: Number(raw.unsaved_count) || 0,
     booked_dep_count: Number(raw.booked_dep_count) || 0,
     stale_count: Number(raw.stale_count) || 0,
-    items: asItems(raw.items),
+    items,
     booked_curtains: asCurtains(raw.booked_curtains),
     quiet_remove_refused: asCurtains(raw.quiet_remove_refused),
-    suggestions: Array.isArray(raw.suggestions) ? raw.suggestions : [],
+    suggestions: asSuggestions(raw.suggestions, items),
     pending_stops: asPendingStops(raw.pending_stops),
   };
 }
@@ -598,6 +716,43 @@ export async function discardScheduleDraft(
 ): Promise<Record<string, unknown>> {
   return rpc<Record<string, unknown>>("admin_schedule_draft_discard", {
     p_catalog_production_id: catalogProductionId,
+  });
+}
+
+export async function acceptScheduleSuggestion(input: {
+  itemId: string;
+  setBy: string;
+}): Promise<Record<string, unknown>> {
+  return rpc<Record<string, unknown>>("admin_accept_schedule_suggestion", {
+    p_item_id: input.itemId,
+    p_set_by: input.setBy,
+  });
+}
+
+/**
+ * R7b-2: "Use the website's version" — delete the conflicting human waiting
+ * change and promote the find in one database step.
+ */
+export async function acceptScheduleSuggestionReplacing(input: {
+  itemId: string;
+  setBy: string;
+}): Promise<Record<string, unknown>> {
+  return rpc<Record<string, unknown>>(
+    "admin_accept_schedule_suggestion_replacing",
+    {
+      p_item_id: input.itemId,
+      p_set_by: input.setBy,
+    },
+  );
+}
+
+export async function rejectScheduleSuggestion(input: {
+  itemId: string;
+  setBy: string;
+}): Promise<Record<string, unknown>> {
+  return rpc<Record<string, unknown>>("admin_reject_schedule_suggestion", {
+    p_item_id: input.itemId,
+    p_set_by: input.setBy,
   });
 }
 
@@ -887,6 +1042,124 @@ export function mapSaveDraftError(error: unknown): {
     error: "save_fail",
     detail: "Save failed. Nothing was changed.",
   };
+}
+
+/**
+ * Map Accept / Reject suggestion refusals to plain admin wording.
+ * Never surface raw table names or Postgres codes.
+ */
+export function mapSuggestionActionError(error: unknown): {
+  error: string;
+  detail: string;
+  conflicts?: boolean;
+} {
+  const message =
+    error instanceof Error ? error.message : String(error ?? "");
+  const lower = message.toLowerCase();
+
+  if (lower.includes("suggestion_conflicts_with_edit")) {
+    return {
+      error: "suggestion_conflicts_with_edit",
+      detail: "You already have a waiting change for this curtain.",
+      conflicts: true,
+    };
+  }
+
+  if (lower.includes("suggestion_replace_blocked_by_stop")) {
+    return {
+      error: "suggestion_replace_blocked_by_stop",
+      detail:
+        "This curtain is part of a Tour Times change you haven't saved. Save or Discard that first, then try again.",
+    };
+  }
+
+  if (
+    isMissingSchema(error) ||
+    lower.includes("could not find the function") ||
+    ((lower.includes("admin_accept_schedule_suggestion") ||
+      lower.includes("admin_reject_schedule_suggestion") ||
+      lower.includes("admin_accept_schedule_suggestion_replacing")) &&
+      (lower.includes("does not exist") || lower.includes("could not find")))
+  ) {
+    return {
+      error: "suggestion_rpc_missing",
+      detail:
+        "Accept / Reject isn't switched on for this database yet — nothing was changed.",
+    };
+  }
+
+  if (lower.includes("not a suggestion")) {
+    return {
+      error: "not_suggestion",
+      detail: "That row is no longer a website find. Refresh the page.",
+    };
+  }
+
+  if (lower.includes("suggestion item not found") || lower.includes("not found")) {
+    return {
+      error: "suggestion_gone",
+      detail: "That find is no longer on the list. Nothing was changed.",
+    };
+  }
+
+  if (lower.includes("admin only") || lower.includes("bad p_set_by")) {
+    return {
+      error: "suggestion_fail",
+      detail: "Couldn't update that find. Nothing was changed.",
+    };
+  }
+
+  return {
+    error: "suggestion_fail",
+    detail: "Couldn't update that find. Nothing was changed.",
+  };
+}
+
+/** Plain label for a scrape / gospel suggestion kind. */
+export function formatSuggestionKindLabel(
+  kind: ScheduleSuggestionKind,
+  suggestion: Pick<
+    ScheduleDraftSuggestion,
+    "starts_at" | "original_starts_at" | "snapshot_starts_at" | "venue_name" | "snapshot_venue_name"
+  >,
+): string {
+  switch (kind) {
+    case "scrape_add":
+      return "New curtain found";
+    case "scrape_move": {
+      const oldAt =
+        suggestion.original_starts_at ?? suggestion.snapshot_starts_at;
+      const newAt = suggestion.starts_at;
+      const oldVenue = (suggestion.snapshot_venue_name ?? "").trim();
+      const newVenue = (suggestion.venue_name ?? "").trim();
+      const oldWhen = oldAt
+        ? `${formatCurtainRemoveWhen(oldAt).date} ${formatLondonTime(oldAt)}`
+        : "previous time";
+      const newWhen = newAt
+        ? `${formatCurtainRemoveWhen(newAt).date} ${formatLondonTime(newAt)}`
+        : "new time";
+      const oldBit = oldVenue ? `${oldWhen} (${oldVenue})` : oldWhen;
+      const newBit = newVenue ? `${newWhen} (${newVenue})` : newWhen;
+      return `Time/venue changed on website: ${oldBit} → ${newBit}`;
+    }
+    case "gospel_absent":
+      return "No longer on the official listing";
+    default:
+      return "Found on theatre website";
+  }
+}
+
+export function formatSuggestionCurtainLine(
+  suggestion: ScheduleDraftSuggestion,
+): string {
+  const whenAt =
+    suggestion.starts_at ??
+    suggestion.original_starts_at ??
+    suggestion.snapshot_starts_at;
+  return formatDraftCurtainLine({
+    starts_at: whenAt,
+    venue_name: suggestion.venue_name ?? suggestion.snapshot_venue_name,
+  });
 }
 
 /** Tag text for a waiting change on the calendar / removed list. */
