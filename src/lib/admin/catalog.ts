@@ -755,6 +755,20 @@ export async function listVenueRuns(
   );
 }
 
+/**
+ * One stop by id for a touring Add. Null when missing or superseded
+ * (duplicate_of). Used so the action can trust run.venue_name, not a posted name.
+ */
+export async function getVenueRun(
+  runId: string,
+): Promise<CatalogVenueRun | null> {
+  if (!runId) return null;
+  const rows = await fetchVenueRuns(
+    `catalog_venue_runs?id=eq.${encodeURIComponent(runId)}`,
+  );
+  return rows[0] ?? null;
+}
+
 /** All touring stands — used to render count summaries on the catalog list. */
 export async function listAllVenueRuns(): Promise<CatalogVenueRun[]> {
   return fetchVenueRuns("catalog_venue_runs?order=start_date.asc");

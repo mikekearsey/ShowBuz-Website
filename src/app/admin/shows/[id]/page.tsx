@@ -11,8 +11,8 @@ import { OfficialTourLink } from "@/components/admin/OfficialTourLink";
 import { RefreshScrapeDialog } from "@/components/admin/RefreshScrapeDialog";
 import { ScheduleDraftPanel } from "@/components/admin/ScheduleDraftPanel";
 import { StayPutForm } from "@/components/admin/StayPutForm";
-import { TourStops } from "@/components/admin/TourStops";
 import { TourTimesStopCard } from "@/components/admin/TourTimesStopCard";
+import { VenueStopAttention } from "@/components/admin/VenueStopAttention";
 import { requireAdminAccess } from "@/lib/admin/admin-access";
 import {
   formatTouringVenueSummaryFromRuns,
@@ -54,6 +54,11 @@ import {
   type ScheduleDraftItem,
   type ScheduleDraftOn,
 } from "@/lib/admin/schedule-draft";
+import {
+  problemsForVenueRun,
+  visibleCurtainsForVenueRun,
+  type VenueProblem,
+} from "@/lib/admin/venue-problems";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -182,6 +187,10 @@ function errorNotice(value: string | undefined): string | null {
       return "Edit time failed — nothing was changed.";
     case "draft_check":
       return "Couldn't check the waiting list. Nothing was changed — try again.";
+    case "stop_date":
+      return "That date is not inside this stop. Pick another stop, or use Tour Times if you need to change the stop's dates.";
+    case "stop_missing":
+      return "That stop is no longer on this tour. Pick the stop again from the left.";
     default:
       return null;
   }
@@ -442,6 +451,21 @@ export default async function AdminShowPage({
   const monthConfirmed = (production.admin_locked_months ?? []).includes(yearMonth);
   const finish = production.run_end_date;
 
+  // I4: problem venues from catalogue data already on the page (no extra query).
+  const todayYmd = londonTodayYmd();
+  const problemsByVenueId = new Map<string, VenueProblem[]>();
+  if (touring) {
+    for (const run of venueRuns) {
+      const curtains = visibleCurtainsForVenueRun(run, visible);
+      const problems = problemsForVenueRun(run, curtains, todayYmd);
+      if (problems.length > 0) problemsByVenueId.set(run.id, problems);
+    }
+  }
+  const venuesNeedingAttention = problemsByVenueId.size;
+  const selectedVenueProblems = selectedVenue
+    ? problemsByVenueId.get(selectedVenue.id) ?? []
+    : [];
+
   // Touring: the Tour Times boxes for the picked stop sit above the calendar,
   // so a save shows up underneath. Prefill = the curtains on the calendar that
   // Save would replace (removed ones are not times to keep).
@@ -452,8 +476,16 @@ export default async function AdminShowPage({
   const editorPendingStop = draftOn?.pending_stops.find(
     (stop) => stop.venue_run_id === editorStop?.runId,
   );
+  const stopAttention = selectedVenue ? (
+    <VenueStopAttention
+      productionId={production.id}
+      run={selectedVenue}
+      problems={selectedVenueProblems}
+    />
+  ) : null;
   const stopEditor = !touring ? null : editorStop ? (
     <div className="admin-tour-stop-editor">
+      {stopAttention}
       <TourTimesStopCard
         key={editorStop.runId}
         stop={editorStop}
@@ -465,7 +497,11 @@ export default async function AdminShowPage({
             : undefined
         }
         draftBoxSource={
-          draftOn && editorPendingStop
+          // T6: a one-night Add (tour: key) waits without a pending stop —
+          // still show it in the boxes so a stop Save keeps it.
+          draftOn &&
+          (editorPendingStop ||
+            tourDraftWaitingStamps(draftOn.items, editorStop.runId).length > 0)
             ? tourDraftEffectiveBoxes({
                 runId: editorStop.runId,
                 venueName: editorStop.venueName,
@@ -481,18 +517,54 @@ export default async function AdminShowPage({
       />
     </div>
   ) : (
-    <p className="admin-footnote admin-tour-stop-editor">
-      {selectedVenue
-        ? "This stop's times can't be edited on this page."
-        : venueRuns.length > 0
-          ? "Pick a stop on the left to edit its times."
-          : "This tour has no stops listed yet, so there are no times to edit here."}
-    </p>
+    <div className="admin-tour-stop-editor">
+      {stopAttention}
+      <p className="admin-footnote">
+        {selectedVenue
+          ? "This stop's times can't be edited on this page."
+          : venueRuns.length > 0
+            ? "Pick a stop on the left to edit its times."
+            : "This tour has no stops listed yet, so there are no times to edit here."}
+      </p>
+    </div>
   );
+
+  const touringAdd =
+    touring && selectedVenue && isUuid(selectedVenue.id) ? (
+      <section className="admin-add">
+        <h2>Add a curtain</h2>
+        <p>
+          Added for this stop only. A later refresh will not delete it. Times are
+          Europe/London.
+        </p>
+        <AddCurtainForm
+          productionId={production.id}
+          defaultVenueName={selectedVenue.venue_name}
+          venueHints={visible.map((row) => ({
+            venueName: row.venue_name ?? "",
+            venueCity: row.venue_city,
+            venueAddress: row.venue_address,
+            startsAt: row.starts_at,
+          }))}
+          touringStop={{
+            runId: selectedVenue.id,
+            venueName: selectedVenue.venue_name,
+            city: selectedVenue.city,
+            startDate: selectedVenue.start_date,
+            endDate: selectedVenue.end_date,
+          }}
+        />
+        <p className="admin-footnote">
+          Saving this stop&apos;s time boxes later replaces all its times — keep
+          this night in its box.
+        </p>
+      </section>
+    ) : null;
 
   const calendarPane = (
     <div className="admin-tour-calendar">
       {stopEditor}
+      {touringAdd}
       <section className="admin-toolbar compact">
         <div className="admin-toolbar-actions">
           <RefreshScrapeDialog
@@ -642,16 +714,23 @@ export default async function AdminShowPage({
         />
       ) : null}
 
-      {touring ? <TourStops productionId={production.id} runs={venueRuns} /> : null}
-
       {touring && venueRuns.length > 0 ? (
         <div className="admin-tour-split">
           <aside className="admin-itinerary sidebar">
             <h2>Venues</h2>
             <p className="admin-footnote">{touringSummary ?? "Tour itinerary"}</p>
+            {venuesNeedingAttention > 0 ? (
+              <p className="admin-footnote admin-venue-attention-count">
+                {venuesNeedingAttention === 1
+                  ? "1 venue needs attention"
+                  : `${venuesNeedingAttention} venues need attention`}
+              </p>
+            ) : null}
             <ul className="admin-itinerary-list">
               {venueRuns.map((run) => {
                 const active = selectedVenue?.id === run.id;
+                const problems = problemsByVenueId.get(run.id) ?? [];
+                const markerWord = problems[0]?.word ?? null;
                 return (
                   <li key={run.id}>
                     <Link
@@ -663,6 +742,11 @@ export default async function AdminShowPage({
                       <span className="admin-itinerary-dates">
                         {formatAdminDate(run.start_date)}–{formatAdminDate(run.end_date)}
                       </span>
+                      {markerWord ? (
+                        <span className="admin-status pending admin-itinerary-flag">
+                          {markerWord}
+                        </span>
+                      ) : null}
                     </Link>
                   </li>
                 );
@@ -675,8 +759,8 @@ export default async function AdminShowPage({
         calendarPane
       )}
 
-      {/* Resident only. Touring uses the stop editor above the calendar: a typed
-          venue name here could miss the stop and make duplicates. */}
+      {/* Resident only. Touring Add sits in the calendar pane when a stop is
+          picked (theatre locked to that stop — never free-typed here). */}
       {!touring ? (
         <section className="admin-add">
           <h2>Add a curtain</h2>

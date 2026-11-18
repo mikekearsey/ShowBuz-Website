@@ -14,13 +14,14 @@ import {
   confirmCatalogMonth,
   editCurtainTime,
   getProduction,
+  getVenueRun,
   listPerformances,
   refreshProduction,
   restoreCurtain,
   suppressCurtain,
   type RefreshShowResult,
 } from "@/lib/admin/catalog";
-import { formatLondonTime } from "@/lib/admin/london";
+import { formatLondonTime, londonYmd } from "@/lib/admin/london";
 import {
   isReviewSchemaMissing,
   setCatalogArchived,
@@ -232,16 +233,46 @@ export async function addCurtainAction(formData: FormData): Promise<string> {
   const productionId = String(formData.get("productionId") ?? "");
   const date = String(formData.get("date") ?? "");
   const time = String(formData.get("time") ?? "");
-  const venueName = String(formData.get("venueName") ?? "");
-  const venueCity = String(formData.get("venueCity") ?? "");
+  const venueNamePosted = String(formData.get("venueName") ?? "");
+  const venueCityPosted = String(formData.get("venueCity") ?? "");
   const venueAddress = String(formData.get("venueAddress") ?? "");
+  const venueRunId = String(formData.get("venue") ?? "").trim();
   // Land on the month of the date just typed, not the show's first month.
   const keep = {
     month: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(0, 7) : undefined,
-    venue: String(formData.get("venue") ?? "").trim(),
+    venue: venueRunId,
   };
   if (!productionId || !date || !time) {
     return showPagePath(productionId, { error: "curtain" }, keep);
+  }
+
+  // Touring branch: run id posted → derive venue from the stop (A1–A3).
+  // Resident forms do not post venue, so this path stays off for them.
+  let venueName = venueNamePosted;
+  let venueCity = venueCityPosted;
+  let tourClientKey: string | null = null;
+  if (isUuid(venueRunId)) {
+    const production = await getProduction(productionId);
+    if (!production || production.listing_kind !== "touring") {
+      return showPagePath(productionId, { error: "curtain" }, keep);
+    }
+    const run = await getVenueRun(venueRunId);
+    if (!run || run.production_id !== productionId) {
+      return showPagePath(productionId, { error: "stop_missing" }, keep);
+    }
+    // A1: theatre always from the run; city defaults to stop city unless typed.
+    venueName = run.venue_name;
+    venueCity = venueCityPosted.trim() || (run.city ?? "");
+    const startsAt = draftAddStartsAt(date, time);
+    const localDate = londonYmd(startsAt);
+    // A2: refuse London-local date outside the stop's dates.
+    if (localDate < run.start_date || localDate > run.end_date) {
+      return showPagePath(productionId, { error: "stop_date" }, keep);
+    }
+    const timeMatch = /^([01]\d|2[0-3]):([0-5]\d)/.exec(time);
+    const hhmm = timeMatch ? `${timeMatch[1]}:${timeMatch[2]}` : time.slice(0, 5);
+    // Same key format as admin_set_tour_stop_times so Save / Tour Times net.
+    tourClientKey = `tour:${run.id}:${localDate}T${hhmm}`;
   }
 
   // Draft mode (flag ON): waiting list only. Flag OFF / RPC missing → today's path.
@@ -255,9 +286,11 @@ export async function addCurtainAction(formData: FormData): Promise<string> {
       await upsertScheduleDraftItem({
         catalogProductionId: productionId,
         op: "add",
-        clientKey: crypto.randomUUID(),
+        clientKey: tourClientKey ?? crypto.randomUUID(),
         startsAt: draftAddStartsAt(date, time),
         endsAt: null,
+        // A3: touring venueName is always run.venue_name, so venueOverride is set
+        // even if a later refresh rebuilds the stop before Save.
         venueOverride: venueName.trim() || null,
         notes: null,
         setBy: email || "admin-site",

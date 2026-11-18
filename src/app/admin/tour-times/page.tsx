@@ -103,6 +103,26 @@ export default async function AdminTourTimesPage() {
         }),
       );
     }
+    // T6: stops with a one-night Add (tour: key) but no pending stop.
+    for (const live of needs) {
+      if (waitingBoxByRun.has(live.runId)) continue;
+      const stamps = tourDraftWaitingStamps(row.draft.items, live.runId);
+      if (stamps.length === 0) continue;
+      waitingDraftByRun.set(live.runId, stamps);
+      waitingBoxByRun.set(
+        live.runId,
+        tourDraftEffectiveBoxes({
+          runId: live.runId,
+          venueName: live.venueName,
+          startDate: live.startDate,
+          endDate: live.endDate,
+          nights: live.nights,
+          timeZone: live.timeZone,
+          items: row.draft.items,
+          pendingStop: null,
+        }),
+      );
+    }
   }
 
   return (

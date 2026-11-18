@@ -9,7 +9,7 @@
   so the public pages are not affected.
 
   Contents
-    1. Tokens          5. Tabs + filter chips     9. Stops, venues, needs a look
+    1. Tokens          5. Tabs + filter chips     9. Venues, needs a look
     2. Base + brand    6. Tables + status        10. Tour times
     3. Sign-in stage   7. Pop-ups                11. Two-step
     4. Pills           8. Show page + calendar
@@ -1748,6 +1748,55 @@
   white-space: nowrap;
 }
 
+.admin-itinerary-flag {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+
+.admin-venue-attention-count {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.admin-venue-attention {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--raised);
+}
+
+.admin-venue-attention-problems {
+  margin: 0;
+  padding-left: 1.1em;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.admin-venue-attention-problems li + li {
+  margin-top: 2px;
+}
+
+.admin-venue-attention-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  font-size: 12px;
+}
+
+.admin-venue-attention-links {
+  color: var(--text-secondary);
+}
+
+.admin-venue-attention-links a {
+  font-weight: 600;
+}
+
 @media (max-width: 900px) {
   .admin-tour-split {
     grid-template-columns: 1fr;
@@ -1793,23 +1842,7 @@
   border-bottom: 0;
 }
 
-/* ------------------------------------- 9. Stops, venues, needs a look */
-
-.admin-stops {
-  margin: 0 0 var(--space-4);
-}
-
-.admin-stops h2 {
-  margin-bottom: var(--space-2);
-}
-
-.admin-stops .admin-footnote {
-  margin: 0 0 var(--space-2);
-}
-
-.admin-stop-venue {
-  font-weight: 600;
-}
+/* ------------------------------------- 9. Venues, needs a look */
 
 /* Official tour page: link + Edit, or the edit box */
 .admin-official {

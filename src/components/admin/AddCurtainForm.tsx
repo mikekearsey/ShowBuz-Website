@@ -15,6 +15,15 @@ export type AddCurtainVenueHint = {
   startsAt: string;
 };
 
+/** Touring stop-scoped Add: theatre locked, date inside the stop's window. */
+export type AddCurtainTouringStop = {
+  runId: string;
+  venueName: string;
+  city: string | null;
+  startDate: string;
+  endDate: string;
+};
+
 function normVenue(value: string): string {
   return value.trim().toLowerCase();
 }
@@ -54,6 +63,9 @@ function sameText(a: string, b: string): boolean {
   return a.trim() === b.trim();
 }
 
+const STOP_DATE_MSG =
+  "That date is not inside this stop. Pick another stop, or use Tour Times if you need to change the stop's dates.";
+
 /**
  * Resident "Add a curtain" form.
  * Q1: when the theatre name matches another curtain on this show, fill town +
@@ -70,46 +82,65 @@ function sameText(a: string, b: string): boolean {
  * blank submit still sends that theatre (same as today's pre-filled value).
  * After a successful Add, date and time clear so Enter twice cannot duplicate.
  * Form-side only — switch OFF/ON server actions unchanged.
+ *
+ * Touring mode (`touringStop`): venue is the stop's theatre (read-only), date
+ * limited to the stop's dates, and the run id is posted so the action can
+ * derive venue server-side. Resident behaviour is unchanged when omitted.
  */
 export function AddCurtainForm({
   productionId,
   defaultVenueName,
   venueHints,
+  touringStop = null,
 }: {
   productionId: string;
   defaultVenueName: string;
   venueHints: AddCurtainVenueHint[];
+  touringStop?: AddCurtainTouringStop | null;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   /** After "Save anyway", let the next submit through without re-prompting. */
   const skipConfirmRef = useRef(false);
+  const lockedVenue = touringStop?.venueName?.trim() || defaultVenueName;
   // T4: first-render autofill uses the placeholder theatre while the box is blank.
-  const initialHint = nearestHint(venueHints, defaultVenueName, "");
-  const initialCity = initialHint?.venueCity?.trim() ?? "";
+  // Touring: prefer the stop's city, then the nearest same-theatre hint.
+  const initialHint = nearestHint(venueHints, lockedVenue, "");
+  const initialCity =
+    touringStop?.city?.trim() || initialHint?.venueCity?.trim() || "";
   const initialAddress = initialHint?.venueAddress?.trim() ?? "";
   /** Last values we wrote via autofill — used so hand edits survive date change. */
   const lastAutofillRef = useRef({ city: initialCity, address: initialAddress });
-  // T4: empty value + grey placeholder (not real pre-filled text).
+  // T4: empty value + grey placeholder (not real pre-filled text). Touring: locked.
   const [venueName, setVenueName] = useState("");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [city, setCity] = useState(initialCity);
   const [address, setAddress] = useState(initialAddress);
   const [askingSure, setAskingSure] = useState(false);
+  const [dateError, setDateError] = useState<string | null>(null);
 
-  /** Blank Venue box means the show's usual theatre (placeholder). */
+  /** Blank Venue box means the show's usual theatre (placeholder). Touring: stop. */
   function effectiveVenueName(): string {
+    if (touringStop) return lockedVenue;
     return venueName.trim() || defaultVenueName;
   }
 
   const match = useMemo(
-    () => nearestHint(venueHints, venueName.trim() || defaultVenueName, date),
-    [venueHints, venueName, defaultVenueName, date],
+    () =>
+      nearestHint(
+        venueHints,
+        touringStop ? lockedVenue : venueName.trim() || defaultVenueName,
+        date,
+      ),
+    [venueHints, venueName, defaultVenueName, date, touringStop, lockedVenue],
   );
 
   /** Fill from a hint, or clear both boxes when there is no match (F4). */
   function applyFill(hint: AddCurtainVenueHint | null) {
-    const nextCity = hint?.venueCity?.trim() ?? "";
+    // Touring: fall back to the stop's city when the hint has none (or no hint).
+    // Resident: touringStop is null, so blank wipe on no match stays as today.
+    const nextCity =
+      hint?.venueCity?.trim() || touringStop?.city?.trim() || "";
     const nextAddress = hint?.venueAddress?.trim() ?? "";
     setCity(nextCity);
     setAddress(nextAddress);
@@ -132,12 +163,14 @@ export function AddCurtainForm({
   }
 
   function onVenueBlur() {
+    if (touringStop) return;
     if (!shouldRefill()) return;
     applyFill(nearestHint(venueHints, effectiveVenueName(), date));
   }
 
   function onDateChange(next: string) {
     setDate(next);
+    setDateError(null);
     if (!shouldRefill()) return;
     applyFill(nearestHint(venueHints, effectiveVenueName(), next));
   }
@@ -160,6 +193,15 @@ export function AddCurtainForm({
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     if (skipConfirmRef.current) {
       skipConfirmRef.current = false;
+      return;
+    }
+    if (
+      touringStop &&
+      date &&
+      (date < touringStop.startDate || date > touringStop.endDate)
+    ) {
+      event.preventDefault();
+      setDateError(STOP_DATE_MSG);
       return;
     }
     // F4: boxes still hold a previous theatre's autofill (or blank vs match).
@@ -187,6 +229,7 @@ export function AddCurtainForm({
 
   const theatreLabel = effectiveVenueName() || "this theatre";
   // T4: blank visible box still posts the placeholder theatre (today's value).
+  // Touring: always the stop's theatre (server also derives from the run).
   const submittedVenueName = effectiveVenueName();
 
   return (
@@ -199,12 +242,23 @@ export function AddCurtainForm({
         onDone={() => {
           // After a successful Add the form stays put (calendar round). Clear
           // date + time so pressing Enter again cannot add a duplicate.
+          // T5: clear Venue too (back to the placeholder theatre) so the next
+          // Add cannot silently reuse a typed theatre; city/address follow it.
+          // Touring: venue stays locked to the stop; only date/time clear.
           setDate("");
           setTime("");
+          setDateError(null);
+          if (!touringStop) {
+            setVenueName("");
+            applyFill(nearestHint(venueHints, defaultVenueName, ""));
+          }
         }}
       >
         <input type="hidden" name="productionId" value={productionId} />
         <input type="hidden" name="venueName" value={submittedVenueName} />
+        {touringStop ? (
+          <input type="hidden" name="venue" value={touringStop.runId} />
+        ) : null}
         <label>
           Date
           <input
@@ -212,6 +266,8 @@ export function AddCurtainForm({
             name="date"
             required
             value={date}
+            min={touringStop?.startDate || undefined}
+            max={touringStop?.endDate || undefined}
             onChange={(e) => onDateChange(e.target.value)}
           />
         </label>
@@ -225,16 +281,23 @@ export function AddCurtainForm({
             onChange={(e) => setTime(e.target.value)}
           />
         </label>
-        <label>
-          Venue (optional)
-          <input
-            type="text"
-            value={venueName}
-            placeholder={defaultVenueName || undefined}
-            onChange={(e) => setVenueName(e.target.value)}
-            onBlur={onVenueBlur}
-          />
-        </label>
+        {touringStop ? (
+          <label>
+            Venue
+            <input type="text" value={lockedVenue} readOnly tabIndex={-1} />
+          </label>
+        ) : (
+          <label>
+            Venue (optional)
+            <input
+              type="text"
+              value={venueName}
+              placeholder={defaultVenueName || undefined}
+              onChange={(e) => setVenueName(e.target.value)}
+              onBlur={onVenueBlur}
+            />
+          </label>
+        )}
         <label>
           City
           <input
@@ -255,6 +318,12 @@ export function AddCurtainForm({
         </label>
         <button type="submit">Add curtain</button>
       </StayPutForm>
+
+      {dateError ? (
+        <p className="admin-footnote" role="alert">
+          {dateError}
+        </p>
+      ) : null}
 
       {askingSure ? (
         <AdminChoiceCard
