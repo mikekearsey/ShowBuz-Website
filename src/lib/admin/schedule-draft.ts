@@ -642,6 +642,99 @@ export function formatDraftCurtainLine(
   return venue ? `${when} — ${venue}` : when;
 }
 
+/** Sort key for a waiting curtain line (London wall clock when known). */
+function draftItemSortAt(item: ScheduleDraftItem): string {
+  return (
+    item.starts_at ??
+    item.original_starts_at ??
+    item.live_starts_at ??
+    item.snapshot_starts_at ??
+    ""
+  );
+}
+
+function draftItemVenueName(item: ScheduleDraftItem): string | null {
+  const name =
+    item.venue_override ??
+    item.venue_name ??
+    item.live_venue_name ??
+    item.snapshot_venue_name;
+  const trimmed = (name ?? "").trim();
+  return trimmed || null;
+}
+
+/**
+ * I5: one plain line per waiting curtain change for the draft panel.
+ * Pending Tour Times stops stay on the existing "Includes Tour Times…" note.
+ */
+export function formatDraftWaitingChangeLine(item: ScheduleDraftItem): string {
+  const venue = draftItemVenueName(item);
+  switch (item.op) {
+    case "add":
+      return `Add · ${formatDraftCurtainLine({ starts_at: item.starts_at, venue_name: venue })}`;
+    case "remove":
+      return `Remove · ${formatDraftCurtainLine({
+        starts_at:
+          item.starts_at ??
+          item.live_starts_at ??
+          item.snapshot_starts_at ??
+          item.original_starts_at,
+        venue_name: venue,
+      })}`;
+    case "restore":
+      return `Restore · ${formatDraftCurtainLine({
+        starts_at:
+          item.starts_at ??
+          item.live_starts_at ??
+          item.snapshot_starts_at ??
+          item.original_starts_at,
+        venue_name: venue,
+      })}`;
+    case "edit_time": {
+      const oldAt =
+        item.original_starts_at ??
+        item.snapshot_starts_at ??
+        item.live_starts_at;
+      const newAt = item.starts_at;
+      const oldLine = formatDraftCurtainLine({
+        starts_at: oldAt,
+        venue_name: venue,
+      });
+      if (newAt && oldAt && newAt !== oldAt) {
+        const newWhen = `${formatCurtainRemoveWhen(newAt).date} ${formatLondonTime(newAt)}`;
+        return `Move · ${oldLine} → ${newWhen}`;
+      }
+      return `Edit time · ${formatDraftCurtainLine({ starts_at: newAt ?? oldAt, venue_name: venue })}`;
+    }
+    case "edit_details":
+      return `Edit · ${formatDraftCurtainLine({
+        starts_at:
+          item.starts_at ??
+          item.live_starts_at ??
+          item.snapshot_starts_at ??
+          item.original_starts_at,
+        venue_name: venue,
+      })}`;
+    default:
+      return formatDraftCurtainLine({
+        starts_at: item.starts_at,
+        venue_name: venue,
+      });
+  }
+}
+
+/** Sorted curtain waiting lines for the panel (stops excluded). Cap = first N. */
+export function draftWaitingCurtainLines(
+  items: ScheduleDraftItem[],
+  cap = 10,
+): { lines: string[]; more: number } {
+  const sorted = [...items].sort((a, b) =>
+    draftItemSortAt(a).localeCompare(draftItemSortAt(b)),
+  );
+  const lines = sorted.slice(0, cap).map(formatDraftWaitingChangeLine);
+  return { lines, more: Math.max(0, sorted.length - lines.length) };
+}
+
 export function formatQuietRemoveBlock(
   curtains: ScheduleDraftCurtain[],
 ): string {

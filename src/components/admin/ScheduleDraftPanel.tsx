@@ -9,6 +9,7 @@ import {
 import { AdminChoiceCard } from "@/components/admin/AdminChoiceCard";
 import {
   draftWaitingCount,
+  draftWaitingCurtainLines,
   formatDraftCurtainLine,
   formatPendingStopLine,
   formatQuietRemoveBlock,
@@ -42,6 +43,8 @@ export function ScheduleDraftPanel({
   // can wait on its own (its typed times already match the live curtains).
   const unsaved = draftWaitingCount(draft);
   const pendingStops = draft.pending_stops;
+  // I5: list curtain changes under the count (stops stay on the note below).
+  const waitingCurtains = draftWaitingCurtainLines(draft.items, 10);
   const disabled = pending || unsaved === 0;
 
   function keepPath(): { month?: string; venue?: string } {
@@ -127,6 +130,18 @@ export function ScheduleDraftPanel({
         <p className="admin-draft-count">
           {unsaved} unsaved change{unsaved === 1 ? "" : "s"}
         </p>
+        {waitingCurtains.lines.length > 0 ? (
+          <ul className="admin-draft-waiting-list">
+            {waitingCurtains.lines.map((line, index) => (
+              <li key={`${line}-${index}`}>{line}</li>
+            ))}
+            {waitingCurtains.more > 0 ? (
+              <li className="admin-draft-waiting-more">
+                and {waitingCurtains.more} more
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
         {pendingStops.length > 0 ? (
           <p className="admin-draft-note">
             Includes Tour Times for{" "}

@@ -1567,6 +1567,24 @@
   font-weight: 600;
 }
 
+/* I5: plain list of waiting curtain changes under the count */
+.admin-draft-waiting-list {
+  margin: var(--space-1) 0 0;
+  padding-left: 1.2rem;
+  font-size: 13px;
+  color: var(--text-muted);
+  list-style: disc;
+}
+
+.admin-draft-waiting-list li {
+  margin: 0;
+}
+
+.admin-draft-waiting-more {
+  list-style: none;
+  margin-left: -1.2rem;
+}
+
 .admin-draft-stale,
 .admin-draft-note {
   margin: var(--space-1) 0 0;

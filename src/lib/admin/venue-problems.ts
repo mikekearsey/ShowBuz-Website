@@ -92,8 +92,9 @@ export function problemsForVenueRun(
     });
   }
 
+  // T7 (Mike 18 Nov): Town flag = blank town only. Blank address alone is fine.
   const missingPlace = curtainsAtStop.filter(
-    (row) => !(row.venue_city ?? "").trim() || !(row.venue_address ?? "").trim(),
+    (row) => !(row.venue_city ?? "").trim(),
   ).length;
   if (missingPlace > 0) {
     out.push({
@@ -101,8 +102,8 @@ export function problemsForVenueRun(
       word: "Town",
       message:
         missingPlace === 1
-          ? "1 curtain has no town or address"
-          : `${missingPlace} curtains have no town or address`,
+          ? "1 curtain has no town"
+          : `${missingPlace} curtains have no town`,
     });
   }
 
