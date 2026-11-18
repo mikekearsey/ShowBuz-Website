@@ -32,6 +32,7 @@ export function ScheduleDraftPanel({
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
   const [status, setStatus] = useState<string | null>(null);
+  const [fixerPublishNote, setFixerPublishNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorCurtains, setErrorCurtains] = useState<ScheduleDraftCurtain[]>([]);
   const [askingDiscard, setAskingDiscard] = useState(false);
@@ -56,6 +57,7 @@ export function ScheduleDraftPanel({
 
   function runSave(send: boolean, confirmedQuiet = false) {
     setStatus(null);
+    setFixerPublishNote(null);
     setError(null);
     setErrorCurtains([]);
     setQuietMoveConfirm(null);
@@ -96,6 +98,16 @@ export function ScheduleDraftPanel({
           ? `Saved and sent. ${n} ${noun} changed.${stopsNote}`
           : `Saved. No messages sent. ${n} ${noun} changed.${stopsNote}`,
       );
+      const fixerCount = result.needs_fixer_publish_count;
+      if (fixerCount > 0) {
+        setFixerPublishNote(
+          fixerCount === 1
+            ? "1 curtain is on a Fixer's schedule, so it's still in players' diaries until the Fixer publishes."
+            : `${fixerCount} curtains are on a Fixer's schedule, so they're still in players' diaries until the Fixer publishes.`,
+        );
+      } else {
+        setFixerPublishNote(null);
+      }
       setMessage("");
       router.refresh();
     });
@@ -104,6 +116,7 @@ export function ScheduleDraftPanel({
   function runDiscard() {
     setAskingDiscard(false);
     setStatus(null);
+    setFixerPublishNote(null);
     setError(null);
     startTransition(async () => {
       const result = await discardScheduleDraftAction({
@@ -246,6 +259,11 @@ export function ScheduleDraftPanel({
       {status ? (
         <p className="admin-banner ok" role="status">
           {status}
+        </p>
+      ) : null}
+      {fixerPublishNote ? (
+        <p className="admin-draft-quiet-warn" role="status">
+          {fixerPublishNote}
         </p>
       ) : null}
       {error ? (

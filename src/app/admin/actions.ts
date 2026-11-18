@@ -763,7 +763,13 @@ export async function saveScheduleDraftAction(input: {
   month?: string;
   venue?: string;
 }): Promise<
-  | { ok: true; applied_count: number; stops_applied: number; send: boolean }
+  | {
+      ok: true;
+      applied_count: number;
+      stops_applied: number;
+      send: boolean;
+      needs_fixer_publish_count: number;
+    }
   | {
       ok: false;
       error: string;
@@ -799,6 +805,7 @@ export async function saveScheduleDraftAction(input: {
       applied_count: result.applied_count,
       stops_applied: result.stops_applied,
       send: result.p_send,
+      needs_fixer_publish_count: result.needs_fixer_publish.length,
     };
   } catch (error) {
     if (isNextRedirectError(error)) throw error;

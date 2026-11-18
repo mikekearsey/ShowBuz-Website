@@ -111,12 +111,19 @@ export type SaveScheduleDraftResult = {
   diary_rows_added: number;
   diary_rows_moved: number;
   diary_rows_edited: number;
+  /** R4: chair-diary curtains deleted on this Save (0 on an older database). */
+  diary_removed: number;
   booked_dep_count: number;
   shows_changed: number;
   draft_cleared: boolean;
   suggestions_left: number;
   /** G2: Tour Times stops marked done by this Save (0 on an older database). */
   stops_applied: number;
+  /**
+   * R4: Fixer-owned diary performance ids still waiting for Fixer Publish
+   * (taken from the RPC's objects; empty when missing/null/non-array).
+   */
+  needs_fixer_publish: string[];
 };
 
 /** Typed PostgREST / Postgres error from draft RPCs. */
@@ -606,6 +613,18 @@ export async function saveScheduleDraft(input: {
     p_set_by: input.setBy,
     p_send: input.send,
   });
+  // R4 returns objects ({ show_id, performance_id, … }); keep the ids.
+  const needsFixerPublish = Array.isArray(raw.needs_fixer_publish)
+    ? raw.needs_fixer_publish
+        .map((e: unknown) =>
+          typeof e === "string"
+            ? e
+            : e && typeof e === "object"
+              ? (e as { performance_id?: unknown }).performance_id
+              : null,
+        )
+        .filter((id): id is string => typeof id === "string" && id.length > 0)
+    : [];
   return {
     draft_id: typeof raw.draft_id === "string" ? raw.draft_id : null,
     catalog_production_id: String(raw.catalog_production_id ?? input.catalogProductionId),
@@ -619,11 +638,13 @@ export async function saveScheduleDraft(input: {
     diary_rows_added: Number(raw.diary_rows_added) || 0,
     diary_rows_moved: Number(raw.diary_rows_moved) || 0,
     diary_rows_edited: Number(raw.diary_rows_edited) || 0,
+    diary_removed: Number(raw.diary_removed) || 0,
     booked_dep_count: Number(raw.booked_dep_count) || 0,
     shows_changed: Number(raw.shows_changed) || 0,
     draft_cleared: Boolean(raw.draft_cleared),
     suggestions_left: Number(raw.suggestions_left) || 0,
     stops_applied: Number(raw.stops_applied) || 0,
+    needs_fixer_publish: needsFixerPublish,
   };
 }
 
@@ -814,6 +835,26 @@ export function mapSaveDraftError(error: unknown): {
     };
   }
 
+  // R4 codes first (full strings — avoid a short "remove_has" match).
+  if (lower.includes("remove_has_attachments")) {
+    return {
+      error: "remove_attached",
+      detail:
+        "This curtain has bookings or history in a player's diary, so it can't be removed here. Nothing was changed. Restore it in the draft, or ask the chair to sort it out first.",
+      curtains,
+    };
+  }
+
+  if (lower.includes("remove_check_failed")) {
+    return {
+      error: "remove_check_failed",
+      detail:
+        "Couldn't check whether this curtain is safe to remove. Nothing was changed. Try again, or contact support if it keeps happening.",
+      curtains,
+    };
+  }
+
+  // Fallback for older databases that still raise the pre-R4 code.
   if (lower.includes("remove_has_linked_diary")) {
     return {
       error: "remove_diary",
