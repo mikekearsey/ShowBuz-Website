@@ -283,6 +283,70 @@ export async function loadTourTimesTabCount(weeks = 8): Promise<number | null> {
   }
 }
 
+export async function fetchTourStopAttachmentCounts(
+  runId: string,
+): Promise<unknown> {
+  return serviceRest<unknown>("rpc/admin_tour_stop_attachment_counts", {
+    method: "POST",
+    body: JSON.stringify({ p_run_id: runId }),
+  });
+}
+
+export async function removeTourStop(input: {
+  runId: string;
+  setBy: string;
+}): Promise<Record<string, unknown>> {
+  return serviceRest<Record<string, unknown>>("rpc/admin_remove_tour_stop", {
+    method: "POST",
+    body: JSON.stringify({ p_run_id: input.runId, p_set_by: input.setBy }),
+  });
+}
+
+export async function restoreTourStop(input: {
+  runId: string;
+  setBy: string;
+}): Promise<Record<string, unknown>> {
+  return serviceRest<Record<string, unknown>>("rpc/admin_restore_tour_stop", {
+    method: "POST",
+    body: JSON.stringify({ p_run_id: input.runId, p_set_by: input.setBy }),
+  });
+}
+
+export async function changeTourStopVenue(input: {
+  runId: string;
+  venueId: string;
+  setBy: string;
+}): Promise<Record<string, unknown>> {
+  return serviceRest<Record<string, unknown>>("rpc/admin_change_tour_stop_venue", {
+    method: "POST",
+    body: JSON.stringify({
+      p_run_id: input.runId,
+      p_venue_id: input.venueId,
+      p_set_by: input.setBy,
+    }),
+  });
+}
+
+/** Dates only. The database does not invent curtain times. */
+export async function addTourStop(input: {
+  productionId: string;
+  venueId: string;
+  startDate: string;
+  endDate: string;
+  setBy: string;
+}): Promise<Record<string, unknown>> {
+  return serviceRest<Record<string, unknown>>("rpc/admin_add_tour_stop", {
+    method: "POST",
+    body: JSON.stringify({
+      p_production_id: input.productionId,
+      p_venue_id: input.venueId,
+      p_start: input.startDate,
+      p_end: input.endDate,
+      p_set_by: input.setBy,
+    }),
+  });
+}
+
 export async function setTourStopTimes(input: {
   runId: string;
   datesTimes: TourCurtainStamp[];

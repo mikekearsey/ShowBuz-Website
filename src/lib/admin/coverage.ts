@@ -1,4 +1,5 @@
 import type { CatalogVenueRun } from "@/lib/admin/catalog";
+import { isHiddenTourStop } from "@/lib/admin/tour-stop-correction";
 import { londonYmd } from "@/lib/admin/london";
 import { httpsUrl, isKnownPlatform } from "@/lib/admin/labels";
 import { isMissingSchema } from "@/lib/admin/schema";
@@ -209,7 +210,7 @@ export function coverageFromRuns(
   todayYmd: string,
 ): { timed: number; future: number } | null {
   const futureRuns = runs.filter(
-    (run) => run.review_reason !== "duplicate_of" && run.end_date >= todayYmd,
+    (run) => !isHiddenTourStop(run.review_reason) && run.end_date >= todayYmd,
   );
   if (futureRuns.length === 0) return null;
   if (futureRuns.every((run) => !run.times_status)) return null;
@@ -317,7 +318,7 @@ export async function loadFlaggedNights(): Promise<FlaggedNightSnapshot> {
         const rows = await serviceRestAll<RunMatch>(
           `catalog_venue_runs?production_id=in.(${filter})&select=id,production_id,city,venue_name,start_date,end_date,review_reason&order=start_date.asc`,
         );
-        runs.push(...rows.filter((run) => run.review_reason !== "duplicate_of"));
+        runs.push(...rows.filter((run) => !isHiddenTourStop(run.review_reason)));
       } catch (error) {
         if (!isMissingSchema(error)) throw error;
       }

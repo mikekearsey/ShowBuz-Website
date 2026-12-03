@@ -82,7 +82,15 @@ export function PasteSource({
 
   const shown = preview?.curtains.slice(0, 12) ?? [];
   const extra = preview ? preview.curtains.length - shown.length : 0;
+  // "Use this" is on only when the last Check worked for the address now in the box.
   const previewMatches = preview != null && preview.url === url.trim();
+  // Say why "Use this" is off, so a grey button is not a puzzle.
+  const useThisHint =
+    !url.trim() || previewMatches || pending
+      ? null
+      : error
+        ? "Use this stays off until Check works for this address."
+        : "Press Check first. Use this switches on once the page has been read.";
 
   if (!open) {
     return (
@@ -134,6 +142,7 @@ export function PasteSource({
         ) : null}
       </div>
       {error ? <p className="admin-field-error">{error}</p> : null}
+      {useThisHint ? <p className="admin-source-label">{useThisHint}</p> : null}
       {saved ? (
         <p className="admin-recheck">
           {scope === "venue"

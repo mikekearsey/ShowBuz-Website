@@ -1,13 +1,24 @@
 import Link from "next/link";
 import { logoutAction } from "../actions";
 import { AdminKindTabs } from "@/components/admin/AdminKindTabs";
+import { TourStopCorrection } from "@/components/admin/TourStopCorrection";
 import { TourTimesStopCard } from "@/components/admin/TourTimesStopCard";
+import { loadVenues } from "@/lib/admin/coverage";
+import type { VenueChoice } from "@/lib/admin/tour-stop-correction";
 import { requireAdminAccess } from "@/lib/admin/admin-access";
 import { loadCatalogReview } from "@/lib/admin/catalog-review";
+import {
+  draftWaitingCount,
+  getScheduleDraft,
+  tourDraftEffectiveBoxes,
+  tourDraftWaitingStamps,
+  type TourDraftEffectiveBoxes,
+} from "@/lib/admin/schedule-draft";
 import {
   formatCurtainPreview,
   formatStopDateRange,
   loadTourTimesAttention,
+  type TourCurtainStamp,
 } from "@/lib/admin/tour-times";
 
 function venueLine(venueName: string, city: string): string {
@@ -26,6 +37,15 @@ export default async function AdminTourTimesPage() {
     snapshot = { available: false };
   }
 
+  const venueSnap = await loadVenues().catch(() => ({
+    available: false,
+    venues: [] as { id: string; venueName: string; city: string }[],
+  }));
+  const venueChoices: VenueChoice[] = venueSnap.venues.map((venue) => ({
+    id: venue.id,
+    venueName: venue.venueName,
+    city: venue.city,
+  }));
   const review = await loadCatalogReview().catch(() => null);
   const reviewCount = review && review.available && review.rpc ? review.queue.length : null;
   const tourTimesCount =
@@ -35,6 +55,87 @@ export default async function AdminTourTimesPage() {
   const disagrees = snapshot.available ? snapshot.robotDisagrees : [];
   const laterCount = snapshot.available ? snapshot.laterCount : 0;
   const filledToday = snapshot.available ? snapshot.filledToday : 0;
+
+  // Read the draft switch per production shown here (any error → treated as OFF).
+  const productionIds = [
+    ...new Set([
+      ...needs.map((stop) => stop.productionId),
+      ...disagrees.map((row) => row.productionId),
+    ]),
+  ];
+  const draftSnaps = await Promise.all(
+    productionIds.map(async (productionId) => ({
+      productionId,
+      draft: await getScheduleDraft(productionId),
+    })),
+  );
+  // Curtain changes plus stops waiting to be marked done (a stop whose typed
+  // times already match the live ones leaves no curtain change of its own).
+  const waitingShows = draftSnaps.filter(
+    (row) => row.draft.flagOn && draftWaitingCount(row.draft) > 0,
+  );
+  // Stops saved here that are waiting for Save on the show page. They stay in
+  // this list on purpose: nothing is marked done until then.
+  const waitingRunIds = new Set(
+    draftSnaps.flatMap((row) =>
+      row.draft.flagOn
+        ? row.draft.pending_stops
+            .map((stop) => stop.venue_run_id)
+            .filter((id): id is string => Boolean(id))
+        : [],
+    ),
+  );
+  // T2: draft add clocks per waiting stop (waiting line).
+  // F1: draft-effective box source so a re-Save after reload keeps those adds.
+  const waitingDraftByRun = new Map<string, TourCurtainStamp[]>();
+  const waitingBoxByRun = new Map<string, TourDraftEffectiveBoxes>();
+  const needByRun = new Map(needs.map((stop) => [stop.runId, stop]));
+  for (const row of draftSnaps) {
+    if (!row.draft.flagOn) continue;
+    for (const pending of row.draft.pending_stops) {
+      const runId = pending.venue_run_id;
+      if (!runId || waitingDraftByRun.has(runId)) continue;
+      waitingDraftByRun.set(
+        runId,
+        tourDraftWaitingStamps(row.draft.items, runId),
+      );
+      const live = needByRun.get(runId);
+      if (!live) continue;
+      waitingBoxByRun.set(
+        runId,
+        tourDraftEffectiveBoxes({
+          runId,
+          venueName: live.venueName,
+          startDate: live.startDate,
+          endDate: live.endDate,
+          nights: live.nights,
+          timeZone: live.timeZone,
+          items: row.draft.items,
+          pendingStop: pending,
+        }),
+      );
+    }
+    // T6: stops with a one-night Add (tour: key) but no pending stop.
+    for (const live of needs) {
+      if (waitingBoxByRun.has(live.runId)) continue;
+      const stamps = tourDraftWaitingStamps(row.draft.items, live.runId);
+      if (stamps.length === 0) continue;
+      waitingDraftByRun.set(live.runId, stamps);
+      waitingBoxByRun.set(
+        live.runId,
+        tourDraftEffectiveBoxes({
+          runId: live.runId,
+          venueName: live.venueName,
+          startDate: live.startDate,
+          endDate: live.endDate,
+          nights: live.nights,
+          timeZone: live.timeZone,
+          items: row.draft.items,
+          pendingStop: null,
+        }),
+      );
+    }
+  }
 
   return (
     <main>
@@ -82,6 +183,35 @@ export default async function AdminTourTimesPage() {
         </p>
       ) : null}
 
+      {waitingShows.length > 0 ? (
+        <div className="admin-banner ok" role="status">
+          <p>
+            {waitingShows.length} tour{" "}
+            {waitingShows.length === 1 ? "show has" : "shows have"} unsaved
+            schedule changes. Open the show page to Save or Discard.
+          </p>
+          <ul className="admin-draft-error-list">
+            {waitingShows.map((row) => {
+              const name =
+                needs.find((s) => s.productionId === row.productionId)
+                  ?.productionName ??
+                disagrees.find((s) => s.productionId === row.productionId)
+                  ?.productionName ??
+                "Show";
+              const count = row.draft.flagOn ? draftWaitingCount(row.draft) : 0;
+              return (
+                <li key={row.productionId}>
+                  <Link href={`/admin/shows/${row.productionId}`}>
+                    {name}
+                  </Link>
+                  {` — ${count} unsaved change${count === 1 ? "" : "s"}`}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+
       {snapshot.available ? (
         <>
           <section className="admin-tour-times-section" aria-labelledby="tour-times-needs">
@@ -91,7 +221,14 @@ export default async function AdminTourTimesPage() {
             ) : (
               <div className="admin-tour-times-list">
                 {needs.map((stop) => (
-                  <TourTimesStopCard key={stop.runId} stop={stop} />
+                  <TourTimesStopCard
+                    key={stop.runId}
+                    stop={stop}
+                    venues={venueChoices}
+                    waitingForSave={waitingRunIds.has(stop.runId)}
+                    waitingDraftTimes={waitingDraftByRun.get(stop.runId)}
+                    draftBoxSource={waitingBoxByRun.get(stop.runId)}
+                  />
                 ))}
               </div>
             )}
@@ -147,6 +284,16 @@ export default async function AdminTourTimesPage() {
                         <p>{formatCurtainPreview(row.scrapedTimes)}</p>
                       </div>
                     </div>
+                    <TourStopCorrection
+                      runId={row.runId}
+                      productionId={row.productionId}
+                      showName={row.productionName}
+                      venueName={row.venueName}
+                      city={row.city}
+                      startDate={row.startDate}
+                      endDate={row.endDate}
+                      venues={venueChoices}
+                    />
                   </article>
                 ))}
               </div>

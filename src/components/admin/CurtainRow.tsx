@@ -6,7 +6,9 @@ import {
   editCurtainTimeAction,
 } from "@/app/admin/actions";
 import { AdminChoiceCard } from "@/components/admin/AdminChoiceCard";
+import { StayPutForm } from "@/components/admin/StayPutForm";
 import { CircleX } from "@/components/icons/CircleX";
+import { Pencil } from "@/components/icons/Pencil";
 import {
   formatCurtainRemoveWhen,
   formatLondonTime,
@@ -29,6 +31,9 @@ export function CurtainRow({
   isFuture,
   returnMonth,
   returnVenue,
+  draftTag,
+  draftMode,
+  clientKey,
 }: {
   productionId: string;
   curtainId: string;
@@ -39,6 +44,12 @@ export function CurtainRow({
   /** Month (YYYY-MM) and picked stop to come back to after Remove / Edit. */
   returnMonth?: string;
   returnVenue?: string | null;
+  /** Waiting-list tag while schedule_change_admin_draft is ON. */
+  draftTag?: string | null;
+  /** True when the show is in draft mode (switch ON) — Edit-time caption. */
+  draftMode?: boolean;
+  /** Pending Add identity — Remove nets the draft item away. */
+  clientKey?: string | null;
 }) {
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -49,7 +60,16 @@ export function CurtainRow({
   const clock = formatLondonTime(startsAt);
   const when = formatCurtainRemoveWhen(startsAt);
   const removePhrase = `Remove ${when.time} on ${when.date}`;
-  const canEdit = isFuture && !confirmingRemove;
+  const editPhrase = `Edit time, ${when.time} on ${when.date}`;
+  const pendingAdd = Boolean(clientKey);
+  const canEdit = isFuture && !confirmingRemove && !pendingAdd;
+
+  // The page no longer reloads from the top after Save / Remove, so this row
+  // can still be on screen: close its box once the action has answered.
+  function closeBoxes() {
+    setEditing(false);
+    setConfirmingRemove(false);
+  }
 
   function openEdit() {
     setConfirmingRemove(false);
@@ -70,14 +90,15 @@ export function CurtainRow({
     setAskingSave(true);
   }
 
-  const confirmCaption =
-    "This moves the curtain in every player's diary. Dep bookings and day offs stay on it. Players are not messaged yet.";
+  const confirmCaption = draftMode
+    ? "This adds a waiting change. Nothing changes for players until you Save."
+    : "This moves the curtain in every player's diary. Dep bookings and day offs stay on it. Players are not messaged yet.";
 
   return (
     <div
       className={`admin-curtain${locked ? " locked" : ""}${
         confirmingRemove || editing ? " confirming" : ""
-      }`}
+      }${draftTag ? " draft" : ""}${pendingAdd ? " draft-add" : ""}`}
     >
       <div className="admin-curtain-row">
         {editing ? (
@@ -100,15 +121,18 @@ export function CurtainRow({
               <button
                 type="button"
                 className="admin-curtain-edit"
+                aria-label={editPhrase}
+                title="Edit time"
                 onClick={openEdit}
               >
-                Edit time
+                <Pencil />
               </button>
             ) : null}
             <button
               type="button"
               className="admin-curtain-x"
               aria-label={removePhrase}
+              title="Remove"
               onClick={() => {
                 setEditing(false);
                 setConfirmingRemove(true);
@@ -120,12 +144,17 @@ export function CurtainRow({
         )}
       </div>
 
+      {draftTag ? (
+        <span className="admin-curtain-draft-tag">{draftTag}</span>
+      ) : null}
+
       {editing ? (
         <div className="admin-curtain-confirm" role="group" aria-label="Edit time">
           <div className="admin-curtain-confirm-actions">
-            <form
+            <StayPutForm
               ref={editFormRef}
               action={editCurtainTimeAction}
+              onDone={closeBoxes}
               className="admin-curtain-confirm-form"
             >
               <input type="hidden" name="productionId" value={productionId} />
@@ -145,7 +174,7 @@ export function CurtainRow({
               >
                 Save
               </button>
-            </form>
+            </StayPutForm>
             <button
               type="button"
               className="admin-curtain-cancel"
@@ -161,15 +190,22 @@ export function CurtainRow({
         <div className="admin-curtain-confirm" role="group" aria-label={removePhrase}>
           <p className="admin-curtain-confirm-q">{removePhrase}?</p>
           <div className="admin-curtain-confirm-actions">
-            <form action={deleteCurtainAction} className="admin-curtain-confirm-form">
+            <StayPutForm
+              action={deleteCurtainAction}
+              onDone={closeBoxes}
+              className="admin-curtain-confirm-form"
+            >
               <input type="hidden" name="productionId" value={productionId} />
               <input type="hidden" name="curtainId" value={curtainId} />
+              {clientKey ? (
+                <input type="hidden" name="clientKey" value={clientKey} />
+              ) : null}
               {returnMonth ? <input type="hidden" name="month" value={returnMonth} /> : null}
               {returnVenue ? <input type="hidden" name="venue" value={returnVenue} /> : null}
               <button type="submit" className="admin-curtain-remove-pill">
                 Remove
               </button>
-            </form>
+            </StayPutForm>
             <button
               type="button"
               className="admin-curtain-cancel"

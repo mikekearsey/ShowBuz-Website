@@ -77,7 +77,9 @@ export type StopTiming = {
 };
 
 export function stopNeedsSource(stop: StopTiming): boolean {
-  if (stop.review_reason === "duplicate_of") return false;
+  if (stop.review_reason === "duplicate_of" || stop.review_reason === "admin_removed") {
+    return false;
+  }
   if (stop.times_status === "tbc" || stop.times_status === "unsupported") return true;
   if (stop.needs_review) return true;
   if (stop.review_reason) return true;
@@ -89,7 +91,12 @@ export function stopStatusLabel(stop: StopTiming): string {
   if (stop.times_status === "timed") parts.push("Timed");
   else if (stop.times_status === "tbc") parts.push("TBC");
   else if (stop.times_status === "unsupported") parts.push("Unsupported");
-  if (stop.needs_review || (stop.review_reason && stop.review_reason !== "duplicate_of")) {
+  if (
+    stop.needs_review ||
+    (stop.review_reason &&
+      stop.review_reason !== "duplicate_of" &&
+      stop.review_reason !== "admin_removed")
+  ) {
     parts.push("Needs review");
   }
   return parts.length > 0 ? parts.join(" · ") : "—";

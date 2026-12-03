@@ -3,6 +3,8 @@
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveTourStopTimesAction } from "@/app/admin/actions";
+import { TourStopCorrection } from "@/components/admin/TourStopCorrection";
+import { curtainSaveNeedsOneError, type VenueChoice } from "@/lib/admin/tour-stop-correction";
 import {
   eachRunDay,
   formatCurtainPreview,
@@ -49,9 +51,20 @@ function overfullDays(nights: TourCurtainStamp[]): Map<string, number> {
   return out;
 }
 
+/** Live stop or F1 draft-effective window + nights used to fill the boxes. */
+type BoxSource = {
+  startDate: string;
+  endDate: string;
+  nights: TourCurtainStamp[];
+};
+
 /** Changes when the stop's stored curtains (or its dates) change. */
-function stopDataKey(stop: TourTimesNeedStop): string {
-  return [stop.startDate, stop.endDate, ...stop.nights.map(stampKey).sort()].join("|");
+function boxSourceKey(source: BoxSource): string {
+  return [
+    source.startDate,
+    source.endDate,
+    ...source.nights.map(stampKey).sort(),
+  ].join("|");
 }
 
 /** How many removed curtains the "Save anyway?" question names before "and N more". */
@@ -74,9 +87,9 @@ function assignBoxes(times: string[]): { time1: string; time2: string } {
   return { time1: a, time2: b };
 }
 
-function buildInitialDays(stop: TourTimesNeedStop): DayDraft[] {
-  return eachRunDay(stop.startDate, stop.endDate).map((date) => {
-    const { time1, time2 } = assignBoxes(timesForDay(stop.nights, date));
+function buildInitialDays(source: BoxSource): DayDraft[] {
+  return eachRunDay(source.startDate, source.endDate).map((date) => {
+    const { time1, time2 } = assignBoxes(timesForDay(source.nights, date));
     return { date, time1, time2, noShow: false };
   });
 }
@@ -127,8 +140,9 @@ function collectStamps(days: DayDraft[]): {
     if (a) stamps.push({ date: day.date, time: a });
     if (b) stamps.push({ date: day.date, time: b });
   }
-  if (stamps.length === 0) {
-    return { stamps: [], error: "Add at least one curtain time." };
+  const needsOne = curtainSaveNeedsOneError(stamps.length);
+  if (needsOne) {
+    return { stamps: [], error: needsOne };
   }
   return { stamps, error: null };
 }
@@ -136,28 +150,69 @@ function collectStamps(days: DayDraft[]): {
 const DEFAULT_TIME1 = "14:30";
 const DEFAULT_TIME2 = "19:30";
 
+/** "19:30 on Tue 17 Nov · 14:30 on Wed 18 Nov" from draft waiting stamps. */
+function formatWaitingDraftTimesLine(stamps: TourCurtainStamp[]): string {
+  return stamps
+    .map((stamp) => `${stamp.time} on ${formatRunDayLabel(stamp.date)}`)
+    .join(" · ");
+}
+
 export function TourTimesStopCard({
   stop,
   calendarMonth,
+  waitingForSave,
+  waitingDraftTimes,
+  draftBoxSource,
+  venues = [],
 }: {
   stop: TourTimesNeedStop;
+  /** Theatres from the venue list, for "Wrong theatre: change venue." */
+  venues?: VenueChoice[];
   /**
    * Show page only: the YYYY-MM its calendar is showing. After a save the page
    * stays on this stop, and on this month unless only another month's days changed.
    */
   calendarMonth?: string;
+  /**
+   * Draft switch ON: this stop's times were saved to the waiting list and the
+   * stop is not marked done until Save on the show page.
+   */
+  waitingForSave?: boolean;
+  /**
+   * T2: clocks held in the schedule draft for this stop (waiting line only).
+   */
+  waitingDraftTimes?: TourCurtainStamp[];
+  /**
+   * F1: when the stop is waiting for Save, fill the boxes from draft-effective
+   * times over the waiting window so an unchanged re-Save nets to nothing.
+   * Switch OFF / not waiting: omit — boxes stay on live stop nights.
+   */
+  draftBoxSource?: BoxSource;
 }) {
   const router = useRouter();
-  const [days, setDays] = useState<DayDraft[]>(() => buildInitialDays(stop));
+  // Waiting stop → draft-effective window/nights; otherwise the live stop.
+  const boxSource = useMemo<BoxSource>(
+    () =>
+      draftBoxSource ?? {
+        startDate: stop.startDate,
+        endDate: stop.endDate,
+        nights: stop.nights,
+      },
+    [draftBoxSource, stop.startDate, stop.endDate, stop.nights],
+  );
+  const [days, setDays] = useState<DayDraft[]>(() => buildInitialDays(boxSource));
   // The server sent different curtains for this stop (a save, or Remove / Restore
   // on the calendar underneath): show those, never stale boxes that Save would write back.
-  const dataKey = useMemo(() => stopDataKey(stop), [stop]);
+  const dataKey = useMemo(() => boxSourceKey(boxSource), [boxSource]);
   const [loadedKey, setLoadedKey] = useState(dataKey);
   if (loadedKey !== dataKey) {
     setLoadedKey(dataKey);
-    setDays(buildInitialDays(stop));
+    setDays(buildInitialDays(boxSource));
   }
-  const overfull = useMemo(() => overfullDays(stop.nights), [stop.nights]);
+  const overfull = useMemo(
+    () => overfullDays(boxSource.nights),
+    [boxSource.nights],
+  );
   const blockedReason = useMemo(() => {
     const first = [...overfull.keys()].sort()[0];
     if (!first) return null;
@@ -168,6 +223,7 @@ export function TourTimesStopCard({
   }, [overfull]);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [savedDraft, setSavedDraft] = useState(false);
   const [pending, startTransition] = useTransition();
   // Faded hint in empty boxes; follows the last good time typed in that column.
   const [hint1, setHint1] = useState(DEFAULT_TIME1);
@@ -185,6 +241,7 @@ export function TourTimesStopCard({
 
   function updateDay(date: string, patch: Partial<DayDraft>) {
     setSaved(false);
+    setSavedDraft(false);
     setError(null);
     setDays((prev) =>
       prev.map((day) => (day.date === date ? { ...day, ...patch } : day)),
@@ -223,11 +280,12 @@ export function TourTimesStopCard({
   }
 
   function reset() {
-    setDays(buildInitialDays(stop));
+    setDays(buildInitialDays(boxSource));
     setHint1(DEFAULT_TIME1);
     setHint2(DEFAULT_TIME2);
     setError(null);
     setSaved(false);
+    setSavedDraft(false);
   }
 
   function save() {
@@ -245,7 +303,7 @@ export function TourTimesStopCard({
     // Saving replaces every curtain at this stop, so anything stored that is not
     // in the boxes now is deleted. A changed time removes the old one. Ask first.
     const keeping = new Set(stamps.map(stampKey));
-    const stored = new Map(stop.nights.map((night) => [stampKey(night), night]));
+    const stored = new Map(boxSource.nights.map((night) => [stampKey(night), night]));
     const removed = [...stored.keys()]
       .filter((key) => !keeping.has(key))
       .sort()
@@ -268,6 +326,8 @@ export function TourTimesStopCard({
       .sort();
 
     setError(null);
+    setSaved(false);
+    setSavedDraft(false);
     startTransition(async () => {
       const result = await saveTourStopTimesAction({
         runId: stop.runId,
@@ -276,6 +336,20 @@ export function TourTimesStopCard({
       });
       if (!result.ok) {
         setError(result.error);
+        return;
+      }
+      if (result.draft) {
+        setSavedDraft(true);
+        if (!calendarMonth) {
+          router.refresh();
+          return;
+        }
+        const inView =
+          changedDates.length === 0 ||
+          changedDates.some((date) => date.startsWith(calendarMonth));
+        const month = inView ? calendarMonth : changedDates[0].slice(0, 7);
+        const href = `/admin/shows/${stop.productionId}?month=${month}&venue=${encodeURIComponent(stop.runId)}&ok=draft_tour`;
+        router.replace(href, { scroll: false });
         return;
       }
       setSaved(true);
@@ -405,6 +479,26 @@ export function TourTimesStopCard({
           {error}
         </p>
       ) : null}
+      {savedDraft ? (
+        <p className="admin-banner ok" role="status">
+          Saved to the waiting list. Nothing has changed for players yet, and
+          this stop is not marked done until you Save.{" "}
+          <a href={`/admin/shows/${stop.productionId}`}>Open the show page</a> to
+          Save or Discard.
+        </p>
+      ) : waitingForSave ? (
+        <p className="admin-footnote" role="status">
+          {waitingDraftTimes && waitingDraftTimes.length > 0 ? (
+            <>
+              Waiting to be saved: {formatWaitingDraftTimesLine(waitingDraftTimes)}
+              .{" "}
+            </>
+          ) : null}
+          This stop&rsquo;s times are on the waiting list. It is not marked done
+          until you Save on{" "}
+          <a href={`/admin/shows/${stop.productionId}`}>the show page</a>.
+        </p>
+      ) : null}
       {saved ? (
         <p className="admin-banner ok" role="status">
           Saved ✓ — admin times
@@ -433,6 +527,16 @@ export function TourTimesStopCard({
             "Saving replaces all times for this stop. Empty boxes and No show remove curtains."}
         </p>
       </div>
+      <TourStopCorrection
+        runId={stop.runId}
+        productionId={stop.productionId}
+        showName={stop.productionName}
+        venueName={stop.venueName}
+        city={stop.city}
+        startDate={stop.startDate}
+        endDate={stop.endDate}
+        venues={venues}
+      />
     </article>
   );
 }
