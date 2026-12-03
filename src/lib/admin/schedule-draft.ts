@@ -117,6 +117,22 @@ export type ScheduleDraftOn = {
   suggestions: ScheduleDraftSuggestion[];
   /** Empty on a database without the G2 migration. */
   pending_stops: ScheduleDraftPendingStop[];
+  /**
+   * Remove / venue change / restore waiting for Save.
+   * Empty when the database reply has no stop_actions key yet.
+   */
+  stop_actions: ScheduleDraftStopAction[];
+};
+
+export type ScheduleDraftStopAction = {
+  venue_run_id: string;
+  action: string;
+  venue_name: string | null;
+  city: string | null;
+  target_venue_name: string | null;
+  target_city: string | null;
+  start_date: string | null;
+  end_date: string | null;
 };
 
 export type ScheduleDraft = ScheduleDraftOff | ScheduleDraftOn;
@@ -292,6 +308,30 @@ function asCurtains(value: unknown): ScheduleDraftCurtain[] {
   ) as ScheduleDraftCurtain[];
 }
 
+function asStopActions(value: unknown): ScheduleDraftStopAction[] {
+  if (!Array.isArray(value)) return [];
+  const out: ScheduleDraftStopAction[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object") continue;
+    const row = raw as Record<string, unknown>;
+    const runId = typeof row.venue_run_id === "string" ? row.venue_run_id : "";
+    const action = typeof row.action === "string" ? row.action : "";
+    if (!runId || !action) continue;
+    out.push({
+      venue_run_id: runId,
+      action,
+      venue_name: typeof row.venue_name === "string" ? row.venue_name : null,
+      city: typeof row.city === "string" ? row.city : null,
+      target_venue_name:
+        typeof row.target_venue_name === "string" ? row.target_venue_name : null,
+      target_city: typeof row.target_city === "string" ? row.target_city : null,
+      start_date: typeof row.start_date === "string" ? row.start_date : null,
+      end_date: typeof row.end_date === "string" ? row.end_date : null,
+    });
+  }
+  return out;
+}
+
 function asPendingStops(value: unknown): ScheduleDraftPendingStop[] {
   if (!Array.isArray(value)) return [];
   const out: ScheduleDraftPendingStop[] = [];
@@ -417,7 +457,7 @@ function asSuggestions(
 
 /** Curtain changes plus Tour Times stops waiting for Save. */
 export function draftWaitingCount(draft: ScheduleDraftOn): number {
-  return draft.unsaved_count + draft.pending_stops.length;
+  return draft.unsaved_count + draft.pending_stops.length + draft.stop_actions.length;
 }
 
 /**
@@ -614,6 +654,7 @@ function parseScheduleDraftGet(
     quiet_remove_refused: asCurtains(raw.quiet_remove_refused),
     suggestions: asSuggestions(raw.suggestions, items),
     pending_stops: asPendingStops(raw.pending_stops),
+    stop_actions: asStopActions(raw.stop_actions),
   };
 }
 

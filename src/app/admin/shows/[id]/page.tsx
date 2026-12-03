@@ -11,6 +11,7 @@ import { OfficialTourLink } from "@/components/admin/OfficialTourLink";
 import { RefreshScrapeDialog } from "@/components/admin/RefreshScrapeDialog";
 import { ScheduleDraftPanel } from "@/components/admin/ScheduleDraftPanel";
 import { StayPutForm } from "@/components/admin/StayPutForm";
+import { TourStopCorrection } from "@/components/admin/TourStopCorrection";
 import { TourTimesStopCard } from "@/components/admin/TourTimesStopCard";
 import { VenueStopAttention } from "@/components/admin/VenueStopAttention";
 import { requireAdminAccess } from "@/lib/admin/admin-access";
@@ -20,6 +21,7 @@ import {
   isAdminLocked,
   isSuppressed,
   listPerformances,
+  listRemovedVenueRuns,
   listVenueRuns,
   scrapeStatusLabel,
   tourTimesStopFromRun,
@@ -31,10 +33,12 @@ import {
 import {
   isUuid,
   loadTourCoverage,
+  loadVenues,
   tourIsRechecking,
   type TourCoverage,
 } from "@/lib/admin/coverage";
 import { formatStopCoverage } from "@/lib/admin/labels";
+import type { VenueChoice } from "@/lib/admin/tour-stop-correction";
 import {
   formatAdminDate,
   formatAdminDateTime,
@@ -345,9 +349,16 @@ export default async function AdminShowPage({
   const production = await getProduction(id);
   if (!production) notFound();
 
-  const [performances, storedVenueRuns, coverageSnap, scheduleDraft] = await Promise.all([
+  const [performances, storedVenueRuns, removedVenueRuns, venueSnap, coverageSnap, scheduleDraft] =
+    await Promise.all([
     listPerformances(id),
     production.listing_kind === "touring" ? listVenueRuns(id) : Promise.resolve([] as CatalogVenueRun[]),
+    production.listing_kind === "touring"
+      ? listRemovedVenueRuns(id).catch(() => [] as CatalogVenueRun[])
+      : Promise.resolve([] as CatalogVenueRun[]),
+    production.listing_kind === "touring"
+      ? loadVenues().catch(() => ({ available: false, venues: [] as { id: string; venueName: string; city: string }[] }))
+      : Promise.resolve({ available: true, venues: [] as { id: string; venueName: string; city: string }[] }),
     production.listing_kind === "touring"
       ? loadTourCoverage(id).catch(() => ({
           available: false,
@@ -356,6 +367,11 @@ export default async function AdminShowPage({
       : Promise.resolve({ available: true, byId: new Map<string, TourCoverage>() }),
     getScheduleDraft(id),
   ]);
+  const venueChoices: VenueChoice[] = venueSnap.venues.map((venue) => ({
+    id: venue.id,
+    venueName: venue.venueName,
+    city: venue.city,
+  }));
   const coverage = coverageSnap.byId.get(id) ?? null;
   const draftOn: ScheduleDraftOn | null = scheduleDraft.flagOn ? scheduleDraft : null;
   const draftItems = draftOn?.items ?? [];
@@ -489,6 +505,7 @@ export default async function AdminShowPage({
       <TourTimesStopCard
         key={editorStop.runId}
         stop={editorStop}
+        venues={venueChoices}
         calendarMonth={yearMonth}
         waitingForSave={Boolean(editorPendingStop)}
         waitingDraftTimes={
@@ -748,6 +765,16 @@ export default async function AdminShowPage({
                         </span>
                       ) : null}
                     </Link>
+                    <TourStopCorrection
+                      runId={run.id}
+                      productionId={production.id}
+                      showName={production.name}
+                      venueName={run.venue_name}
+                      city={run.city ?? ""}
+                      startDate={run.start_date}
+                      endDate={run.end_date}
+                      venues={venueChoices}
+                    />
                   </li>
                 );
               })}
@@ -778,6 +805,33 @@ export default async function AdminShowPage({
               startsAt: row.starts_at,
             }))}
           />
+        </section>
+      ) : null}
+
+      {removedVenueRuns.length > 0 ? (
+        <section className="admin-removed" aria-label="Removed stops">
+          <h2>Removed stops</h2>
+          <ul>
+            {removedVenueRuns.map((run) => (
+              <li key={run.id}>
+                {run.venue_name}
+                {run.city ? `, ${run.city}` : ""}
+                {" · "}
+                {formatAdminDate(run.start_date)}–{formatAdminDate(run.end_date)}
+                <TourStopCorrection
+                  runId={run.id}
+                  productionId={production.id}
+                  showName={production.name}
+                  venueName={run.venue_name}
+                  city={run.city ?? ""}
+                  startDate={run.start_date}
+                  endDate={run.end_date}
+                  venues={venueChoices}
+                  removed
+                />
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
 

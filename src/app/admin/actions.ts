@@ -60,10 +60,21 @@ import {
 import { adminCookieName, isAllowedAdminEmail } from "@/lib/admin/session";
 import { createAdminSupabaseServerClient } from "@/lib/admin/supabase/server";
 import {
+  addTourStop,
+  changeTourStopVenue,
+  fetchTourStopAttachmentCounts,
+  removeTourStop,
+  restoreTourStop,
   setTourStopTimes,
   tourTimesActionError,
   type TourCurtainStamp,
 } from "@/lib/admin/tour-times";
+import {
+  CURTAIN_SAVE_NEEDS_ONE,
+  addWeekDateError,
+  previewFromRpc,
+  type TourStopAttachmentPreview,
+} from "@/lib/admin/tour-stop-correction";
 
 // Every exported admin action must call requireAdminAccess() first,
 // apart from loginAction and logoutAction.
@@ -712,6 +723,124 @@ export async function confirmVenueAction(formData: FormData) {
   redirect("/admin/venues?ok=confirm");
 }
 
+function revalidateTourStopPages(productionId?: string) {
+  revalidatePath("/admin/tour-times");
+  revalidatePath("/admin/touring");
+  revalidatePath("/admin/look");
+  if (typeof productionId === "string" && isUuid(productionId)) {
+    revalidatePath(`/admin/shows/${productionId}`);
+  }
+}
+
+export async function previewTourStopRemovalAction(input: {
+  runId: string;
+}): Promise<
+  { ok: true; preview: TourStopAttachmentPreview } | { ok: false; error: string }
+> {
+  try {
+    await requireAdminAccess();
+    if (!isUuid(input.runId)) {
+      return { ok: false, error: "That stop could not be found." };
+    }
+    const raw = await fetchTourStopAttachmentCounts(input.runId);
+    const preview = previewFromRpc(raw);
+    if (!preview) {
+      return { ok: false, error: "That stop could not be found." };
+    }
+    return { ok: true, preview };
+  } catch (error) {
+    if (isNextRedirectError(error)) throw error;
+    return { ok: false, error: tourTimesActionError(error) };
+  }
+}
+
+export async function removeTourStopAction(input: {
+  runId: string;
+  productionId?: string;
+}): Promise<{ ok: true; draft: boolean } | { ok: false; error: string }> {
+  try {
+    const { email } = await requireAdminAccess();
+    if (!isUuid(input.runId)) {
+      return { ok: false, error: "That stop could not be found." };
+    }
+    const result = await removeTourStop({ runId: input.runId, setBy: email });
+    revalidateTourStopPages(input.productionId);
+    return { ok: true, draft: result.draft === true };
+  } catch (error) {
+    if (isNextRedirectError(error)) throw error;
+    return { ok: false, error: tourTimesActionError(error) };
+  }
+}
+
+export async function restoreTourStopAction(input: {
+  runId: string;
+  productionId?: string;
+}): Promise<{ ok: true; draft: boolean } | { ok: false; error: string }> {
+  try {
+    const { email } = await requireAdminAccess();
+    if (!isUuid(input.runId)) {
+      return { ok: false, error: "That stop could not be found." };
+    }
+    const result = await restoreTourStop({ runId: input.runId, setBy: email });
+    revalidateTourStopPages(input.productionId);
+    return { ok: true, draft: result.draft === true };
+  } catch (error) {
+    if (isNextRedirectError(error)) throw error;
+    return { ok: false, error: tourTimesActionError(error) };
+  }
+}
+
+export async function addTourStopAction(input: {
+  productionId: string;
+  venueId: string;
+  startDate: string;
+  endDate: string;
+}): Promise<{ ok: true; draft: boolean } | { ok: false; error: string }> {
+  try {
+    const { email } = await requireAdminAccess();
+    if (!isUuid(input.productionId) || !isUuid(input.venueId)) {
+      return { ok: false, error: "Pick a show and a theatre from the list." };
+    }
+    const dateError = addWeekDateError(input.startDate, input.endDate);
+    if (dateError) return { ok: false, error: dateError };
+    const result = await addTourStop({
+      productionId: input.productionId,
+      venueId: input.venueId,
+      startDate: input.startDate.trim(),
+      endDate: input.endDate.trim(),
+      setBy: email,
+    });
+    revalidateTourStopPages(input.productionId);
+    return { ok: true, draft: result.draft === true };
+  } catch (error) {
+    if (isNextRedirectError(error)) throw error;
+    return { ok: false, error: tourTimesActionError(error) };
+  }
+}
+
+export async function changeTourStopVenueAction(input: {
+  runId: string;
+  venueId: string;
+  productionId?: string;
+}): Promise<{ ok: true; draft: boolean } | { ok: false; error: string }> {
+  try {
+    const { email } = await requireAdminAccess();
+    if (!isUuid(input.runId) || !isUuid(input.venueId)) {
+      return { ok: false, error: "Pick a theatre from the list." };
+    }
+    const result = await changeTourStopVenue({
+      runId: input.runId,
+      venueId: input.venueId,
+      setBy: email,
+    });
+    revalidateTourStopPages(input.productionId);
+    return { ok: true, draft: result.draft === true };
+  } catch (error) {
+    if (isNextRedirectError(error)) throw error;
+    return { ok: false, error: tourTimesActionError(error) };
+  }
+}
+
 export async function saveTourStopTimesAction(input: {
   runId: string;
   /** The stop's show. Only used to refresh that show's page after the save. */
@@ -725,7 +854,7 @@ export async function saveTourStopTimesAction(input: {
       return { ok: false, error: "That stop could not be found." };
     }
     if (!Array.isArray(input.datesTimes) || input.datesTimes.length === 0) {
-      return { ok: false, error: "Add at least one curtain time." };
+      return { ok: false, error: CURTAIN_SAVE_NEEDS_ONE };
     }
     for (const stamp of input.datesTimes) {
       const date = String(stamp.date ?? "").trim();

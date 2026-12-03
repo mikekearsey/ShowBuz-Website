@@ -9,6 +9,7 @@ import {
   saveScheduleDraftAction,
 } from "@/app/admin/actions";
 import { AdminChoiceCard } from "@/components/admin/AdminChoiceCard";
+import { formatStopActionLine } from "@/lib/admin/tour-stop-correction";
 import {
   draftWaitingCount,
   draftWaitingCurtainLines,
@@ -53,6 +54,7 @@ export function ScheduleDraftPanel({
   // can wait on its own (its typed times already match the live curtains).
   const unsaved = draftWaitingCount(draft);
   const pendingStops = draft.pending_stops;
+  const stopActions = draft.stop_actions;
   // I5: list curtain changes under the count (stops stay on the note below).
   const waitingCurtains = draftWaitingCurtainLines(draft.items, 10);
   const suggestions = draft.suggestions;
@@ -244,6 +246,22 @@ export function ScheduleDraftPanel({
               </>
             )}
           </p>
+        ) : null}
+        {stopActions.length > 0 ? (
+          <ul className="admin-draft-waiting-list">
+            {stopActions.map((action) => (
+              <li key={`${action.action}-${action.venue_run_id}`}>
+                {formatStopActionLine({
+                  action: action.action,
+                  venueName: action.venue_name,
+                  city: action.city,
+                  targetVenueName: action.target_venue_name,
+                  targetCity: action.target_city,
+                })}
+                . Nothing changes for players until you Save.
+              </li>
+            ))}
+          </ul>
         ) : null}
         {draft.stale_count > 0 ? (
           <p className="admin-draft-stale">

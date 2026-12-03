@@ -39,7 +39,9 @@ export function VenueStopAttention({
   const status = stopStatusLabel(run);
   const timesFrom = timesSourceLabel(run.times_source);
   const showReview =
-    Boolean(run.review_reason) && run.review_reason !== "duplicate_of";
+    Boolean(run.review_reason) &&
+    run.review_reason !== "duplicate_of" &&
+    run.review_reason !== "admin_removed";
   const showBookingHost =
     run.times_status === "unsupported" && Boolean(run.booking_host?.trim());
   const showMeta =

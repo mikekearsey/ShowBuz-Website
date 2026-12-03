@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { logoutAction } from "../actions";
 import { AdminKindTabs } from "@/components/admin/AdminKindTabs";
+import { TourStopCorrection } from "@/components/admin/TourStopCorrection";
 import { TourTimesStopCard } from "@/components/admin/TourTimesStopCard";
+import { loadVenues } from "@/lib/admin/coverage";
+import type { VenueChoice } from "@/lib/admin/tour-stop-correction";
 import { requireAdminAccess } from "@/lib/admin/admin-access";
 import { loadCatalogReview } from "@/lib/admin/catalog-review";
 import {
@@ -34,6 +37,15 @@ export default async function AdminTourTimesPage() {
     snapshot = { available: false };
   }
 
+  const venueSnap = await loadVenues().catch(() => ({
+    available: false,
+    venues: [] as { id: string; venueName: string; city: string }[],
+  }));
+  const venueChoices: VenueChoice[] = venueSnap.venues.map((venue) => ({
+    id: venue.id,
+    venueName: venue.venueName,
+    city: venue.city,
+  }));
   const review = await loadCatalogReview().catch(() => null);
   const reviewCount = review && review.available && review.rpc ? review.queue.length : null;
   const tourTimesCount =
@@ -212,6 +224,7 @@ export default async function AdminTourTimesPage() {
                   <TourTimesStopCard
                     key={stop.runId}
                     stop={stop}
+                    venues={venueChoices}
                     waitingForSave={waitingRunIds.has(stop.runId)}
                     waitingDraftTimes={waitingDraftByRun.get(stop.runId)}
                     draftBoxSource={waitingBoxByRun.get(stop.runId)}
@@ -271,6 +284,16 @@ export default async function AdminTourTimesPage() {
                         <p>{formatCurtainPreview(row.scrapedTimes)}</p>
                       </div>
                     </div>
+                    <TourStopCorrection
+                      runId={row.runId}
+                      productionId={row.productionId}
+                      showName={row.productionName}
+                      venueName={row.venueName}
+                      city={row.city}
+                      startDate={row.startDate}
+                      endDate={row.endDate}
+                      venues={venueChoices}
+                    />
                   </article>
                 ))}
               </div>

@@ -3,6 +3,8 @@
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveTourStopTimesAction } from "@/app/admin/actions";
+import { TourStopCorrection } from "@/components/admin/TourStopCorrection";
+import { curtainSaveNeedsOneError, type VenueChoice } from "@/lib/admin/tour-stop-correction";
 import {
   eachRunDay,
   formatCurtainPreview,
@@ -138,8 +140,9 @@ function collectStamps(days: DayDraft[]): {
     if (a) stamps.push({ date: day.date, time: a });
     if (b) stamps.push({ date: day.date, time: b });
   }
-  if (stamps.length === 0) {
-    return { stamps: [], error: "Add at least one curtain time." };
+  const needsOne = curtainSaveNeedsOneError(stamps.length);
+  if (needsOne) {
+    return { stamps: [], error: needsOne };
   }
   return { stamps, error: null };
 }
@@ -160,8 +163,11 @@ export function TourTimesStopCard({
   waitingForSave,
   waitingDraftTimes,
   draftBoxSource,
+  venues = [],
 }: {
   stop: TourTimesNeedStop;
+  /** Theatres from the venue list, for "Wrong theatre: change venue." */
+  venues?: VenueChoice[];
   /**
    * Show page only: the YYYY-MM its calendar is showing. After a save the page
    * stays on this stop, and on this month unless only another month's days changed.
@@ -521,6 +527,16 @@ export function TourTimesStopCard({
             "Saving replaces all times for this stop. Empty boxes and No show remove curtains."}
         </p>
       </div>
+      <TourStopCorrection
+        runId={stop.runId}
+        productionId={stop.productionId}
+        showName={stop.productionName}
+        venueName={stop.venueName}
+        city={stop.city}
+        startDate={stop.startDate}
+        endDate={stop.endDate}
+        venues={venues}
+      />
     </article>
   );
 }
