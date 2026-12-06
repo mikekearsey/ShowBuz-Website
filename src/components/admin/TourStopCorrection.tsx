@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   addTourStopAction,
@@ -93,20 +93,8 @@ export function TourStopCorrection({
   const [addEnd, setAddEnd] = useState("");
   const menuId = useId();
   const menuOpen = useWeekMenuOpen(menuId);
-  const [trackedMenuOpen, setTrackedMenuOpen] = useState(menuOpen);
-  // Closing Edit (or opening another week) drops an unfinished confirm.
-  // A save that is already running is left to finish.
-  if (trackedMenuOpen !== menuOpen) {
-    setTrackedMenuOpen(menuOpen);
-    if (trackedMenuOpen && !menuOpen && !pending) {
-      setPreview(null);
-      setMode(null);
-      setChosen(null);
-      setQuery("");
-      setAddStart("");
-      setAddEnd("");
-    }
-  }
+  const previewRequest = useRef(0);
+  const menuWasOpen = useRef(false);
 
   function reset() {
     setPreview(null);
@@ -119,6 +107,7 @@ export function TourStopCorrection({
   }
 
   function loadPreview(next: "remove" | "move") {
+    const request = ++previewRequest.current;
     setError(null);
     setNote(null);
     setMode(next);
@@ -126,6 +115,7 @@ export function TourStopCorrection({
     setChosen(null);
     startTransition(async () => {
       const result = await previewTourStopRemovalAction({ runId });
+      if (request !== previewRequest.current) return;
       if (!result.ok) {
         setError(result.error);
         setMode(null);
@@ -149,6 +139,27 @@ export function TourStopCorrection({
   function toggleMenu() {
     setOpenWeekMenu(menuOpen ? null : menuId);
   }
+
+  useEffect(() => {
+    const listener = () => {
+      const open = openWeekMenuId === menuId;
+      if (menuWasOpen.current && !open) {
+        previewRequest.current += 1;
+        setPreview(null);
+        setMode(null);
+        setChosen(null);
+        setQuery("");
+        setAddStart("");
+        setAddEnd("");
+        setError(null);
+      }
+      menuWasOpen.current = open;
+    };
+    weekMenuListeners.add(listener);
+    return () => {
+      weekMenuListeners.delete(listener);
+    };
+  }, [menuId]);
 
   useEffect(() => {
     if (!menuOpen) return;
