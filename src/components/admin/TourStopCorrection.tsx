@@ -106,6 +106,50 @@ function useRunWriteLocked(runId: string): boolean {
   );
 }
 
+type WeekNotice = { runId: string; kind: "ok" | "error"; text: string };
+
+let weekNotice: WeekNotice | null = null;
+const noticeListeners = new Set<() => void>();
+
+function subscribeNotice(listener: () => void) {
+  noticeListeners.add(listener);
+  return () => {
+    noticeListeners.delete(listener);
+  };
+}
+
+function noticeSnapshot(): WeekNotice | null {
+  return weekNotice;
+}
+
+function noticeServerSnapshot(): WeekNotice | null {
+  return null;
+}
+
+function publishWeekNotice(next: WeekNotice | null) {
+  weekNotice = next;
+  for (const listener of [...noticeListeners]) listener();
+}
+
+function reportWeekResult(runId: string, kind: WeekNotice["kind"], text: string) {
+  publishWeekNotice({ runId, kind, text });
+}
+
+function clearWeekNotice(runId: string) {
+  if (weekNotice?.runId !== runId) return;
+  publishWeekNotice(null);
+}
+
+function useWeekNotice(runId: string): WeekNotice | null {
+  const notice = useSyncExternalStore(
+    subscribeNotice,
+    noticeSnapshot,
+    noticeServerSnapshot,
+  );
+  if (!notice || notice.runId !== runId) return null;
+  return notice;
+}
+
 type Props = {
   runId: string;
   productionId: string;
@@ -144,6 +188,9 @@ export function TourStopCorrection({
   const menuOpen = useWeekMenuOpen(menuId);
   const writeLocked = useRunWriteLocked(runId);
   const actionLocked = pending || writeLocked;
+  const sharedNotice = useWeekNotice(runId);
+  const visibleError = error ?? (sharedNotice?.kind === "error" ? sharedNotice.text : null);
+  const visibleNote = note ?? (sharedNotice?.kind === "ok" ? sharedNotice.text : null);
   const previewRequest = useRef(0);
   const menuWasOpen = useRef(false);
 
@@ -168,7 +215,7 @@ export function TourStopCorrection({
       const result = await previewTourStopRemovalAction({ runId });
       if (request !== previewRequest.current) return;
       if (!result.ok) {
-        setError(result.error);
+        showError(result.error);
         setMode(null);
         return;
       }
@@ -177,19 +224,30 @@ export function TourStopCorrection({
   }
 
   function finish(draft: boolean, done: string) {
+    const text = draft
+      ? `${done} It is on the waiting list until you press Save changes and send. Nothing has changed for players yet.`
+      : done;
     reset();
-    setNote(
-      draft
-        ? `${done} It is on the waiting list until you press Save changes and send. Nothing has changed for players yet.`
-        : done,
-    );
+    setNote(text);
     endRunWrite(runId, menuId);
     if (openWeekMenuId === menuId) setOpenWeekMenu(null);
+    reportWeekResult(runId, "ok", text);
     router.refresh();
   }
 
   function toggleMenu() {
+    if (writeLocked) return;
+    if (!menuOpen) {
+      setNote(null);
+      setError(null);
+      clearWeekNotice(runId);
+    }
     setOpenWeekMenu(menuOpen ? null : menuId);
+  }
+
+  function showError(text: string) {
+    setError(text);
+    reportWeekResult(runId, "error", text);
   }
 
   useEffect(() => {
@@ -204,14 +262,21 @@ export function TourStopCorrection({
         setAddStart("");
         setAddEnd("");
         setError(null);
+        if (weekNotice?.runId === runId && weekNotice.kind === "error") {
+          clearWeekNotice(runId);
+        }
       }
       menuWasOpen.current = open;
     };
     weekMenuListeners.add(listener);
     return () => {
       weekMenuListeners.delete(listener);
+      writingMenuIds.delete(menuId);
+      if (openWeekMenuId !== menuId) return;
+      openWeekMenuId = null;
+      for (const other of [...weekMenuListeners]) other();
     };
-  }, [menuId]);
+  }, [menuId, runId]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -230,7 +295,7 @@ export function TourStopCorrection({
       try {
         const result = await removeTourStopAction({ runId, productionId });
         if (!result.ok) {
-          setError(result.error);
+          showError(result.error);
           return;
         }
         finish(
@@ -247,7 +312,7 @@ export function TourStopCorrection({
     if (!chosen) return;
     const dateError = addWeekDateError(addStart, addEnd);
     if (dateError) {
-      setError(dateError);
+      showError(dateError);
       return;
     }
     if (!beginRunWrite(runId, menuId)) return;
@@ -261,7 +326,7 @@ export function TourStopCorrection({
           endDate: addEnd,
         });
         if (!result.ok) {
-          setError(result.error);
+          showError(result.error);
           return;
         }
         finish(
@@ -286,7 +351,7 @@ export function TourStopCorrection({
           productionId,
         });
         if (!result.ok) {
-          setError(result.error);
+          showError(result.error);
           return;
         }
         finish(
@@ -307,7 +372,7 @@ export function TourStopCorrection({
       try {
         const result = await restoreTourStopAction({ runId, productionId });
         if (!result.ok) {
-          setError(result.error);
+          showError(result.error);
           return;
         }
         finish(
@@ -533,14 +598,14 @@ export function TourStopCorrection({
         </div>
       ) : null}
 
-      {error ? (
+      {visibleError ? (
         <p className="admin-banner error" role="alert">
-          {error}
+          {visibleError}
         </p>
       ) : null}
-      {note ? (
+      {visibleNote ? (
         <p className="admin-banner ok" role="status">
-          {note}
+          {visibleNote}
         </p>
       ) : null}
     </div>
