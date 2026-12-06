@@ -266,10 +266,6 @@ export function TourStopCorrection({
     return () => {
       previewRequest.current += 1;
       weekMenuListeners.delete(listener);
-      writingMenuIds.delete(menuId);
-      if (openWeekMenuId !== menuId) return;
-      openWeekMenuId = null;
-      for (const other of [...weekMenuListeners]) other();
     };
   }, [menuId, runId]);
 
