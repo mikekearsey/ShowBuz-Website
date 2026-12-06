@@ -57,6 +57,49 @@ function useWeekMenuOpen(menuId: string): boolean {
   return openId === menuId;
 }
 
+/**
+ * The selected week is drawn twice (venues list and time card). A Hide, move,
+ * add, or Restore on one copy locks the other until that save returns.
+ */
+const writeCounts = new Map<string, number>();
+const writeListeners = new Set<() => void>();
+
+function subscribeWrites(listener: () => void) {
+  writeListeners.add(listener);
+  return () => {
+    writeListeners.delete(listener);
+  };
+}
+
+function runWriteLocked(runId: string): boolean {
+  return (writeCounts.get(runId) ?? 0) > 0;
+}
+
+function notifyWrites() {
+  for (const listener of [...writeListeners]) listener();
+}
+
+function beginRunWrite(runId: string): boolean {
+  if (runWriteLocked(runId)) return false;
+  writeCounts.set(runId, 1);
+  notifyWrites();
+  return true;
+}
+
+function endRunWrite(runId: string) {
+  if (!writeCounts.has(runId)) return;
+  writeCounts.delete(runId);
+  notifyWrites();
+}
+
+function useRunWriteLocked(runId: string): boolean {
+  return useSyncExternalStore(
+    subscribeWrites,
+    () => runWriteLocked(runId),
+    () => false,
+  );
+}
+
 type Props = {
   runId: string;
   productionId: string;
@@ -93,6 +136,8 @@ export function TourStopCorrection({
   const [addEnd, setAddEnd] = useState("");
   const menuId = useId();
   const menuOpen = useWeekMenuOpen(menuId);
+  const writeLocked = useRunWriteLocked(runId);
+  const actionLocked = pending || writeLocked;
   const previewRequest = useRef(0);
   const menuWasOpen = useRef(false);
 
@@ -172,17 +217,22 @@ export function TourStopCorrection({
 
   function confirmRemove() {
     if (!preview || preview.blocked) return;
+    if (!beginRunWrite(runId)) return;
     setError(null);
     startTransition(async () => {
-      const result = await removeTourStopAction({ runId, productionId });
-      if (!result.ok) {
-        setError(result.error);
-        return;
+      try {
+        const result = await removeTourStopAction({ runId, productionId });
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+        finish(
+          result.draft,
+          "This stop is hidden. A later scrape will not bring it back.",
+        );
+      } finally {
+        endRunWrite(runId);
       }
-      finish(
-        result.draft,
-        "This stop is hidden. A later scrape will not bring it back.",
-      );
     });
   }
 
@@ -193,58 +243,73 @@ export function TourStopCorrection({
       setError(dateError);
       return;
     }
+    if (!beginRunWrite(runId)) return;
     setError(null);
     startTransition(async () => {
-      const result = await addTourStopAction({
-        productionId,
-        venueId: chosen.id,
-        startDate: addStart,
-        endDate: addEnd,
-      });
-      if (!result.ok) {
-        setError(result.error);
-        return;
+      try {
+        const result = await addTourStopAction({
+          productionId,
+          venueId: chosen.id,
+          startDate: addStart,
+          endDate: addEnd,
+        });
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+        finish(
+          result.draft,
+          `Added ${chosen.venueName}, ${formatStopDateRange(addStart, addEnd)}. No show times were made up.`,
+        );
+      } finally {
+        endRunWrite(runId);
       }
-      finish(
-        result.draft,
-        `Added ${chosen.venueName}, ${formatStopDateRange(addStart, addEnd)}. No show times were made up.`,
-      );
     });
   }
 
   function confirmMove() {
     if (!preview || preview.blocked || !chosen) return;
+    if (!beginRunWrite(runId)) return;
     setError(null);
     startTransition(async () => {
-      const result = await changeTourStopVenueAction({
-        runId,
-        venueId: chosen.id,
-        productionId,
-      });
-      if (!result.ok) {
-        setError(result.error);
-        return;
+      try {
+        const result = await changeTourStopVenueAction({
+          runId,
+          venueId: chosen.id,
+          productionId,
+        });
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+        finish(
+          result.draft,
+          `Moved to ${chosen.venueName}. The scrape can still fill in show times.`,
+        );
+      } finally {
+        endRunWrite(runId);
       }
-      finish(
-        result.draft,
-        `Moved to ${chosen.venueName}. The scrape can still fill in show times.`,
-      );
     });
   }
 
   function restore() {
+    if (!beginRunWrite(runId)) return;
     setError(null);
     setNote(null);
     startTransition(async () => {
-      const result = await restoreTourStopAction({ runId, productionId });
-      if (!result.ok) {
-        setError(result.error);
-        return;
+      try {
+        const result = await restoreTourStopAction({ runId, productionId });
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+        finish(
+          result.draft,
+          "This stop is back.",
+        );
+      } finally {
+        endRunWrite(runId);
       }
-      finish(
-        result.draft,
-        "This stop is back.",
-      );
     });
   }
 
@@ -278,7 +343,7 @@ export function TourStopCorrection({
           type="button"
           className="admin-tour-stop-text"
           onClick={restore}
-          disabled={pending}
+          disabled={actionLocked}
         >
           {pending ? "Restoring…" : "Restore"}
         </button>
@@ -300,7 +365,7 @@ export function TourStopCorrection({
                 type="button"
                 className="admin-tour-times-cancel"
                 onClick={() => loadPreview("remove")}
-                disabled={pending}
+                disabled={actionLocked}
               >
                 Cancel this week.
               </button>
@@ -308,7 +373,7 @@ export function TourStopCorrection({
                 type="button"
                 className="admin-tour-stop-text"
                 onClick={() => loadPreview("move")}
-                disabled={pending}
+                disabled={actionLocked}
               >
                 Wrong theatre: change venue.
               </button>
@@ -322,7 +387,7 @@ export function TourStopCorrection({
                   setChosen(null);
                   setMode("add");
                 }}
-                disabled={pending}
+                disabled={actionLocked}
               >
                 Add a week at another theatre.
               </button>
@@ -375,7 +440,7 @@ export function TourStopCorrection({
                 type="button"
                 className="admin-tour-stop-text"
                 onClick={confirmAdd}
-                disabled={pending}
+                disabled={actionLocked}
               >
                 {pending ? "Adding…" : `Add ${chosen.venueName}`}
               </button>
@@ -400,7 +465,7 @@ export function TourStopCorrection({
                 type="button"
                 className="admin-tour-times-cancel"
                 onClick={confirmRemove}
-                disabled={pending}
+                disabled={actionLocked}
               >
                 {pending ? "Removing…" : "Hide this stop"}
               </button>
@@ -446,7 +511,7 @@ export function TourStopCorrection({
                     type="button"
                     className="admin-tour-stop-text"
                     onClick={confirmMove}
-                    disabled={pending}
+                    disabled={actionLocked}
                   >
                     {pending ? "Moving…" : "Change venue"}
                   </button>
