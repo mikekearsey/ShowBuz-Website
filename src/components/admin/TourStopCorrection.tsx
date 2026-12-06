@@ -44,6 +44,9 @@ function weekMenuServerSnapshot(): string | null {
 
 function setOpenWeekMenu(menuId: string | null) {
   if (openWeekMenuId === menuId) return;
+  // A confirmed save stays on screen until it finishes. Edit and Escape
+  // cannot hide it, and another week cannot open over it.
+  if (openWeekMenuId && writingMenuIds.has(openWeekMenuId)) return;
   openWeekMenuId = menuId;
   for (const listener of [...weekMenuListeners]) listener();
 }
@@ -62,6 +65,7 @@ function useWeekMenuOpen(menuId: string): boolean {
  * add, or Restore on one copy locks the other until that save returns.
  */
 const writeCounts = new Map<string, number>();
+const writingMenuIds = new Set<string>();
 const writeListeners = new Set<() => void>();
 
 function subscribeWrites(listener: () => void) {
@@ -79,16 +83,18 @@ function notifyWrites() {
   for (const listener of [...writeListeners]) listener();
 }
 
-function beginRunWrite(runId: string): boolean {
+function beginRunWrite(runId: string, menuId: string): boolean {
   if (runWriteLocked(runId)) return false;
   writeCounts.set(runId, 1);
+  writingMenuIds.add(menuId);
   notifyWrites();
   return true;
 }
 
-function endRunWrite(runId: string) {
+function endRunWrite(runId: string, menuId: string) {
   if (!writeCounts.has(runId)) return;
   writeCounts.delete(runId);
+  writingMenuIds.delete(menuId);
   notifyWrites();
 }
 
@@ -177,6 +183,7 @@ export function TourStopCorrection({
         ? `${done} It is on the waiting list until you press Save changes and send. Nothing has changed for players yet.`
         : done,
     );
+    endRunWrite(runId, menuId);
     if (openWeekMenuId === menuId) setOpenWeekMenu(null);
     router.refresh();
   }
@@ -217,7 +224,7 @@ export function TourStopCorrection({
 
   function confirmRemove() {
     if (!preview || preview.blocked) return;
-    if (!beginRunWrite(runId)) return;
+    if (!beginRunWrite(runId, menuId)) return;
     setError(null);
     startTransition(async () => {
       try {
@@ -231,7 +238,7 @@ export function TourStopCorrection({
           "This stop is hidden. A later scrape will not bring it back.",
         );
       } finally {
-        endRunWrite(runId);
+        endRunWrite(runId, menuId);
       }
     });
   }
@@ -243,7 +250,7 @@ export function TourStopCorrection({
       setError(dateError);
       return;
     }
-    if (!beginRunWrite(runId)) return;
+    if (!beginRunWrite(runId, menuId)) return;
     setError(null);
     startTransition(async () => {
       try {
@@ -262,14 +269,14 @@ export function TourStopCorrection({
           `Added ${chosen.venueName}, ${formatStopDateRange(addStart, addEnd)}. No show times were made up.`,
         );
       } finally {
-        endRunWrite(runId);
+        endRunWrite(runId, menuId);
       }
     });
   }
 
   function confirmMove() {
     if (!preview || preview.blocked || !chosen) return;
-    if (!beginRunWrite(runId)) return;
+    if (!beginRunWrite(runId, menuId)) return;
     setError(null);
     startTransition(async () => {
       try {
@@ -287,13 +294,13 @@ export function TourStopCorrection({
           `Moved to ${chosen.venueName}. The scrape can still fill in show times.`,
         );
       } finally {
-        endRunWrite(runId);
+        endRunWrite(runId, menuId);
       }
     });
   }
 
   function restore() {
-    if (!beginRunWrite(runId)) return;
+    if (!beginRunWrite(runId, menuId)) return;
     setError(null);
     setNote(null);
     startTransition(async () => {
@@ -308,7 +315,7 @@ export function TourStopCorrection({
           "This stop is back.",
         );
       } finally {
-        endRunWrite(runId);
+        endRunWrite(runId, menuId);
       }
     });
   }
@@ -356,6 +363,7 @@ export function TourStopCorrection({
             aria-controls={menuOpen ? menuId : undefined}
             aria-label={editLabel}
             onClick={toggleMenu}
+            disabled={writeLocked}
           >
             Edit
           </button>
