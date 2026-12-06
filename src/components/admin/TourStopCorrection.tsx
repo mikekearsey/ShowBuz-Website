@@ -264,6 +264,7 @@ export function TourStopCorrection({
     };
     weekMenuListeners.add(listener);
     return () => {
+      previewRequest.current += 1;
       weekMenuListeners.delete(listener);
       writingMenuIds.delete(menuId);
       if (openWeekMenuId !== menuId) return;
