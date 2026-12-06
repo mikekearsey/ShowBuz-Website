@@ -663,13 +663,17 @@ export async function applySourceOverrideAction(input: {
   return { ok: true };
 }
 
+function flaggedNightIds(formData: FormData): string[] {
+  return [...new Set(formData.getAll("nightId").map((value) => String(value)))].filter(isUuid);
+}
+
 export async function keepFlaggedNightAction(formData: FormData) {
   await requireAdminAccess();
-  const id = String(formData.get("nightId") ?? "");
+  const ids = flaggedNightIds(formData);
   const productionId = String(formData.get("productionId") ?? "");
-  if (!isUuid(id)) redirect("/admin/look?error=keep");
+  if (ids.length === 0) redirect("/admin/look?error=keep");
   try {
-    await keepFlaggedNight(id);
+    for (const id of ids) await keepFlaggedNight(id);
   } catch {
     redirect("/admin/look?error=keep");
   }
@@ -680,11 +684,11 @@ export async function keepFlaggedNightAction(formData: FormData) {
 
 export async function hideFlaggedNightAction(formData: FormData) {
   await requireAdminAccess();
-  const id = String(formData.get("nightId") ?? "");
+  const ids = flaggedNightIds(formData);
   const productionId = String(formData.get("productionId") ?? "");
-  if (!isUuid(id)) redirect("/admin/look?error=hide");
+  if (ids.length === 0) redirect("/admin/look?error=hide");
   try {
-    await hideFlaggedNight(id);
+    for (const id of ids) await hideFlaggedNight(id);
   } catch {
     redirect("/admin/look?error=hide");
   }

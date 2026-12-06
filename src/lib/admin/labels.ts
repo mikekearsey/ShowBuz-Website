@@ -18,8 +18,8 @@ const TIMES_SOURCE: Record<string, string> = {
 
 const REVIEW_REASON: Record<string, string> = {
   possible_tz_ghost: "Possible timezone ghost",
-  outside_itinerary: "Outside the itinerary",
-  city_clash: "City clash",
+  outside_itinerary: "Show date outside the tour's weeks",
+  city_clash: "Different town in the same week",
   source_listed_unavailable: "Source listed unavailable",
   duplicate_of: "Duplicate",
   unusual_time: "Unusual time",

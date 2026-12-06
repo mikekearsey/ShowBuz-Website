@@ -15,6 +15,7 @@ import {
   type TourDraftEffectiveBoxes,
 } from "@/lib/admin/schedule-draft";
 import {
+  conflictingCurtains,
   formatCurtainPreview,
   formatStopDateRange,
   loadTourTimesAttention,
@@ -23,6 +24,33 @@ import {
 
 function venueLine(venueName: string, city: string): string {
   return [venueName, city].filter(Boolean).join(", ");
+}
+
+function differingLine(stamps: TourCurtainStamp[]): string {
+  if (stamps.length === 0) return "No differing time";
+  return formatCurtainPreview(stamps);
+}
+
+function DisagreeTimes({
+  adminTimes,
+  scrapedTimes,
+}: {
+  adminTimes: TourCurtainStamp[];
+  scrapedTimes: TourCurtainStamp[];
+}) {
+  const clash = conflictingCurtains(adminTimes, scrapedTimes);
+  return (
+    <>
+      <div>
+        <p className="admin-tour-times-compare-label">Admin times</p>
+        <p>{differingLine(clash.admin)}</p>
+      </div>
+      <div>
+        <p className="admin-tour-times-compare-label">Robot times</p>
+        <p>{differingLine(clash.scraped)}</p>
+      </div>
+    </>
+  );
 }
 
 export default async function AdminTourTimesPage() {
@@ -239,6 +267,9 @@ export default async function AdminTourTimesPage() {
             aria-labelledby="tour-times-disagree"
           >
             <h2 id="tour-times-disagree">Robot sees different times</h2>
+            <p className="admin-footnote">
+              Only the curtains whose times disagree. Matching clocks are left off the list.
+            </p>
             {disagrees.length === 0 ? (
               <p className="admin-footnote">No open disagreements.</p>
             ) : (
@@ -275,14 +306,10 @@ export default async function AdminTourTimesPage() {
                       ) : null}
                     </header>
                     <div className="admin-tour-times-compare">
-                      <div>
-                        <p className="admin-tour-times-compare-label">Admin times</p>
-                        <p>{formatCurtainPreview(row.adminTimes)}</p>
-                      </div>
-                      <div>
-                        <p className="admin-tour-times-compare-label">Robot times</p>
-                        <p>{formatCurtainPreview(row.scrapedTimes)}</p>
-                      </div>
+                      <DisagreeTimes
+                        adminTimes={row.adminTimes}
+                        scrapedTimes={row.scrapedTimes}
+                      />
                     </div>
                     <TourStopCorrection
                       runId={row.runId}

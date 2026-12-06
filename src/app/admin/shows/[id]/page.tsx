@@ -482,8 +482,8 @@ export default async function AdminShowPage({
     ? problemsByVenueId.get(selectedVenue.id) ?? []
     : [];
 
-  // Touring: the Tour Times boxes for the picked stop sit above the calendar,
-  // so a save shows up underneath. Prefill = the curtains on the calendar that
+  // Touring: the venue list and the calendar sit above the stop's time boxes.
+  // Prefill = the curtains on the calendar that
   // Save would replace (removed ones are not times to keep).
   const editorStop =
     selectedVenue && isUuid(selectedVenue.id)
@@ -580,7 +580,6 @@ export default async function AdminShowPage({
 
   const calendarPane = (
     <div className="admin-tour-calendar">
-      {stopEditor}
       {touringAdd}
       <section className="admin-toolbar compact">
         <div className="admin-toolbar-actions">
@@ -785,6 +784,12 @@ export default async function AdminShowPage({
       ) : (
         calendarPane
       )}
+
+      {touring ? (
+        <section className="admin-tour-stops" aria-label="Stops">
+          {stopEditor}
+        </section>
+      ) : null}
 
       {/* Resident only. Touring Add sits in the calendar pane when a stop is
           picked (theatre locked to that stop — never free-typed here). */}

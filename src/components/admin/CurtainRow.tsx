@@ -8,7 +8,6 @@ import {
 import { AdminChoiceCard } from "@/components/admin/AdminChoiceCard";
 import { StayPutForm } from "@/components/admin/StayPutForm";
 import { CircleX } from "@/components/icons/CircleX";
-import { Pencil } from "@/components/icons/Pencil";
 import {
   formatCurtainRemoveWhen,
   formatLondonTime,
@@ -112,22 +111,20 @@ export function CurtainRow({
             required
             onChange={(event) => setDraftTime(asHhMm(event.target.value))}
           />
+        ) : canEdit ? (
+          <button
+            type="button"
+            className="admin-curtain-time"
+            aria-label={editPhrase}
+            onClick={openEdit}
+          >
+            {clock}
+          </button>
         ) : (
           <span className="admin-curtain-time">{clock}</span>
         )}
         {confirmingRemove || editing ? null : (
           <div className="admin-curtain-tools">
-            {canEdit ? (
-              <button
-                type="button"
-                className="admin-curtain-edit"
-                aria-label={editPhrase}
-                title="Edit time"
-                onClick={openEdit}
-              >
-                <Pencil />
-              </button>
-            ) : null}
             <button
               type="button"
               className="admin-curtain-x"
