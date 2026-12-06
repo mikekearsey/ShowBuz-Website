@@ -106,6 +106,22 @@ function useRunWriteLocked(runId: string): boolean {
   );
 }
 
+function anyWriteSnapshot(): boolean {
+  return writeCounts.size > 0;
+}
+
+function anyWriteServerSnapshot(): boolean {
+  return false;
+}
+
+function useAnyRunWriteLocked(): boolean {
+  return useSyncExternalStore(
+    subscribeWrites,
+    anyWriteSnapshot,
+    anyWriteServerSnapshot,
+  );
+}
+
 type WeekNotice = { kind: "ok" | "error"; text: string };
 
 const EMPTY_NOTICES: ReadonlyMap<string, WeekNotice> = new Map();
@@ -189,6 +205,7 @@ export function TourStopCorrection({
   const menuId = useId();
   const menuOpen = useWeekMenuOpen(menuId);
   const writeLocked = useRunWriteLocked(runId);
+  const anyWriteLocked = useAnyRunWriteLocked();
   const actionLocked = pending || writeLocked;
   const sharedNotice = useWeekNotice(runId);
   const previewRequest = useRef(0);
@@ -418,7 +435,7 @@ export function TourStopCorrection({
             aria-controls={menuOpen ? menuId : undefined}
             aria-label={editLabel}
             onClick={toggleMenu}
-            disabled={writeLocked}
+            disabled={anyWriteLocked}
           >
             Edit
           </button>
@@ -587,6 +604,11 @@ export function TourStopCorrection({
         </div>
       ) : null}
 
+      {writeLocked && !pending ? (
+        <p className="admin-footnote" role="status">
+          Saving this week…
+        </p>
+      ) : null}
       {sharedNotice?.kind === "error" ? (
         <p className="admin-banner error" role="alert">
           {sharedNotice.text}
