@@ -184,6 +184,24 @@ export function formatStopDateRange(start: string, end: string): string {
   return `${a} – ${b}`;
 }
 
+/** Curtains that are on one list and not the other. Matching clocks are left out. */
+export function conflictingCurtains(
+  adminTimes: TourCurtainStamp[],
+  scrapedTimes: TourCurtainStamp[],
+): { admin: TourCurtainStamp[]; scraped: TourCurtainStamp[] } {
+  const key = (stamp: TourCurtainStamp) => `${stamp.date}|${stamp.time}`;
+  const adminKeys = new Set(adminTimes.map(key));
+  const scrapedKeys = new Set(scrapedTimes.map(key));
+  const sort = (stamps: TourCurtainStamp[]) =>
+    [...stamps].sort((a, b) =>
+      a.date === b.date ? a.time.localeCompare(b.time) : a.date.localeCompare(b.date),
+    );
+  return {
+    admin: sort(adminTimes.filter((stamp) => !scrapedKeys.has(key(stamp)))),
+    scraped: sort(scrapedTimes.filter((stamp) => !adminKeys.has(key(stamp)))),
+  };
+}
+
 export function formatCurtainPreview(stamps: TourCurtainStamp[]): string {
   if (stamps.length === 0) return "0 curtains";
   const byDay = new Map<string, string[]>();

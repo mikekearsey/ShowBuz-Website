@@ -4,27 +4,28 @@ import { AdminKindTabs } from "@/components/admin/AdminKindTabs";
 import { FlaggedNightRow } from "@/components/admin/FlaggedNightRow";
 import { requireAdminAccess } from "@/lib/admin/admin-access";
 import { loadCatalogReview } from "@/lib/admin/catalog-review";
-import { loadFlaggedNights, type FlaggedNight } from "@/lib/admin/coverage";
+import { loadFlaggedNights } from "@/lib/admin/coverage";
+import { groupFlaggedNights, type FlaggedGroup } from "@/lib/admin/flagged-groups";
 import { loadTourTimesTabCount } from "@/lib/admin/tour-times";
 
-function groupNights(nights: FlaggedNight[]): Array<{
+function groupByShow(rows: FlaggedGroup[]): Array<{
   productionId: string;
   productionName: string;
-  nights: FlaggedNight[];
+  rows: FlaggedGroup[];
 }> {
-  const groups = new Map<string, { productionId: string; productionName: string; nights: FlaggedNight[] }>();
-  for (const night of nights) {
-    const group = groups.get(night.productionId) ?? {
-      productionId: night.productionId,
-      productionName: night.productionName,
-      nights: [],
+  const groups = new Map<string, { productionId: string; productionName: string; rows: FlaggedGroup[] }>();
+  for (const row of rows) {
+    const group = groups.get(row.productionId) ?? {
+      productionId: row.productionId,
+      productionName: row.productionName,
+      rows: [],
     };
-    group.nights.push(night);
-    groups.set(night.productionId, group);
+    group.rows.push(row);
+    groups.set(row.productionId, group);
   }
   return [...groups.values()].sort(
     (a, b) =>
-      a.nights[0].startsAt.localeCompare(b.nights[0].startsAt) ||
+      a.rows[0].rangeStart.localeCompare(b.rows[0].rangeStart) ||
       a.productionName.localeCompare(b.productionName),
   );
 }
@@ -45,7 +46,7 @@ export default async function NeedsALookPage({
     failed = true;
     snapshot = { available: false, nights: [] };
   }
-  const groups = groupNights(snapshot.nights);
+  const groups = groupByShow(groupFlaggedNights(snapshot.nights));
   const review = await loadCatalogReview().catch(() => null);
   const reviewCount = review && review.available && review.rpc ? review.queue.length : null;
   const tourTimesCount = await loadTourTimesTabCount();
@@ -57,7 +58,9 @@ export default async function NeedsALookPage({
           <p className="admin-kicker">ShowBuz Admin</p>
           <h1>Needs a look</h1>
           <p className="admin-lead">
-            Flagged curtains, grouped by tour. Keep leaves the curtain visible. Hide marks it
+            Flagged curtains, grouped by tour. A show date that sits outside the
+            tour&apos;s weeks, and a week listed in two towns, are one row per
+            week with a count. Keep leaves them visible. Hide marks them
             superseded. Nothing on this page is deleted.
           </p>
         </div>
@@ -123,19 +126,22 @@ export default async function NeedsALookPage({
               <Link href={`/admin/shows/${group.productionId}`}>{group.productionName}</Link>
             </h2>
             <ul>
-              {group.nights.map((night) => (
+              {group.rows.map((row) => (
                 <FlaggedNightRow
-                  key={night.id}
-                  id={night.id}
-                  productionId={night.productionId}
-                  startsAt={night.startsAt}
-                  venueName={night.venueName}
-                  venueCity={night.venueCity}
-                  reviewReason={night.reviewReason}
-                  venueRunId={night.venueRunId}
-                  venueId={night.venueId}
-                  stopStart={night.stopStart}
-                  stopEnd={night.stopEnd}
+                  key={row.key}
+                  ids={row.nights.map((night) => night.id)}
+                  productionId={row.productionId}
+                  startsAt={row.nights[0].startsAt}
+                  venueName={row.venueName}
+                  venueCity={row.venueCity}
+                  reviewReason={row.reviewReason}
+                  venueRunId={row.venueRunId}
+                  venueId={row.venueId}
+                  stopStart={row.stopStart}
+                  stopEnd={row.stopEnd}
+                  rangeStart={row.rangeStart}
+                  rangeEnd={row.rangeEnd}
+                  count={row.nights.length}
                 />
               ))}
             </ul>

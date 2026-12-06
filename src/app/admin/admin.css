@@ -1413,9 +1413,24 @@
 
 .admin-curtain-time {
   min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
   font-family: var(--font-mono);
   font-weight: 500;
   white-space: nowrap;
+  text-align: left;
+}
+
+button.admin-curtain-time {
+  cursor: pointer;
+}
+
+button.admin-curtain-time:hover,
+button.admin-curtain-time:focus-visible {
+  color: var(--action-text);
+  text-decoration: underline;
 }
 
 .admin-curtain-x {
@@ -1508,49 +1523,9 @@
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  /* Wide enough that the pencil and the ⓧ are hard to hit by mistake. */
   gap: var(--space-3);
   min-width: 0;
   margin-left: auto;
-}
-
-/* Pencil = Edit time. Same size and click area as the ⓧ beside it. */
-.admin-curtain-edit {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: 1em;
-  height: 1em;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--action-text);
-  font: inherit;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.admin-curtain-edit svg {
-  display: block;
-  width: 1em;
-  height: 1em;
-}
-
-.admin-curtain-edit::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 24px;
-  height: 28px;
-  transform: translate(-50%, -50%);
-}
-
-.admin-curtain-edit:hover,
-.admin-curtain-edit:focus-visible {
-  color: var(--foreground);
 }
 
 .admin-curtain-time-input {
@@ -1789,6 +1764,10 @@
 
 .admin-tour-calendar {
   min-width: 0;
+}
+
+.admin-tour-stops {
+  margin: 0 0 var(--space-4);
 }
 
 /* The result of an edit ("Curtain removed…") sits just above the month and
