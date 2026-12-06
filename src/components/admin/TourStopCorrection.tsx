@@ -180,8 +180,6 @@ export function TourStopCorrection({
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
   const [preview, setPreview] = useState<TourStopAttachmentPreview | null>(null);
   const [mode, setMode] = useState<"remove" | "move" | "add" | null>(null);
   const [query, setQuery] = useState("");
@@ -193,8 +191,6 @@ export function TourStopCorrection({
   const writeLocked = useRunWriteLocked(runId);
   const actionLocked = pending || writeLocked;
   const sharedNotice = useWeekNotice(runId);
-  const visibleError = error ?? (sharedNotice?.kind === "error" ? sharedNotice.text : null);
-  const visibleNote = note ?? (sharedNotice?.kind === "ok" ? sharedNotice.text : null);
   const previewRequest = useRef(0);
   const menuWasOpen = useRef(false);
 
@@ -205,13 +201,12 @@ export function TourStopCorrection({
     setQuery("");
     setAddStart("");
     setAddEnd("");
-    setError(null);
+    clearWeekNotice(runId);
   }
 
   function loadPreview(next: "remove" | "move") {
     const request = ++previewRequest.current;
-    setError(null);
-    setNote(null);
+    clearWeekNotice(runId);
     setMode(next);
     setPreview(null);
     setChosen(null);
@@ -232,7 +227,6 @@ export function TourStopCorrection({
       ? `${done} It is on the waiting list until you press Save changes and send. Nothing has changed for players yet.`
       : done;
     reset();
-    setNote(text);
     endRunWrite(runId, menuId);
     if (openWeekMenuId === menuId) setOpenWeekMenu(null);
     reportWeekResult(runId, "ok", text);
@@ -245,16 +239,11 @@ export function TourStopCorrection({
     if (openWeekMenuId && writingMenuIds.has(openWeekMenuId) && next !== openWeekMenuId) {
       return;
     }
-    if (!menuOpen) {
-      setNote(null);
-      setError(null);
-      clearWeekNotice(runId);
-    }
+    if (!menuOpen) clearWeekNotice(runId);
     setOpenWeekMenu(next);
   }
 
   function showError(text: string) {
-    setError(text);
     reportWeekResult(runId, "error", text);
   }
 
@@ -269,7 +258,6 @@ export function TourStopCorrection({
         setQuery("");
         setAddStart("");
         setAddEnd("");
-        setError(null);
         if (weekNotices.get(runId)?.kind === "error") clearWeekNotice(runId);
       }
       menuWasOpen.current = open;
@@ -296,7 +284,7 @@ export function TourStopCorrection({
   function confirmRemove() {
     if (!preview || preview.blocked) return;
     if (!beginRunWrite(runId, menuId)) return;
-    setError(null);
+    clearWeekNotice(runId);
     startTransition(async () => {
       try {
         const result = await removeTourStopAction({ runId, productionId });
@@ -322,7 +310,7 @@ export function TourStopCorrection({
       return;
     }
     if (!beginRunWrite(runId, menuId)) return;
-    setError(null);
+    clearWeekNotice(runId);
     startTransition(async () => {
       try {
         const result = await addTourStopAction({
@@ -348,7 +336,7 @@ export function TourStopCorrection({
   function confirmMove() {
     if (!preview || preview.blocked || !chosen) return;
     if (!beginRunWrite(runId, menuId)) return;
-    setError(null);
+    clearWeekNotice(runId);
     startTransition(async () => {
       try {
         const result = await changeTourStopVenueAction({
@@ -372,8 +360,7 @@ export function TourStopCorrection({
 
   function restore() {
     if (!beginRunWrite(runId, menuId)) return;
-    setError(null);
-    setNote(null);
+    clearWeekNotice(runId);
     startTransition(async () => {
       try {
         const result = await restoreTourStopAction({ runId, productionId });
@@ -460,8 +447,7 @@ export function TourStopCorrection({
                 type="button"
                 className="admin-tour-stop-text"
                 onClick={() => {
-                  setError(null);
-                  setNote(null);
+                  clearWeekNotice(runId);
                   setPreview(null);
                   setChosen(null);
                   setMode("add");
@@ -604,14 +590,14 @@ export function TourStopCorrection({
         </div>
       ) : null}
 
-      {visibleError ? (
+      {sharedNotice?.kind === "error" ? (
         <p className="admin-banner error" role="alert">
-          {visibleError}
+          {sharedNotice.text}
         </p>
       ) : null}
-      {visibleNote ? (
+      {sharedNotice?.kind === "ok" ? (
         <p className="admin-banner ok" role="status">
-          {visibleNote}
+          {sharedNotice.text}
         </p>
       ) : null}
     </div>
