@@ -22,11 +22,12 @@ import {
 } from "@/lib/admin/tour-stop-correction";
 
 /**
- * One open week menu on the page. Opening Edit on another week closes this one.
- * A module store so every list (venues, tour times) shares the rule without a wrapper.
+ * One open Edit menu on the page. The key is this copy of the control, not the
+ * week id: the selected week is also drawn in the time card, and those two
+ * copies must not open together.
  */
 const weekMenuListeners = new Set<() => void>();
-let openWeekRunId: string | null = null;
+let openWeekMenuId: string | null = null;
 
 function subscribeWeekMenu(listener: () => void) {
   weekMenuListeners.add(listener);
@@ -34,26 +35,26 @@ function subscribeWeekMenu(listener: () => void) {
 }
 
 function weekMenuSnapshot(): string | null {
-  return openWeekRunId;
+  return openWeekMenuId;
 }
 
 function weekMenuServerSnapshot(): string | null {
   return null;
 }
 
-function setOpenWeekMenu(runId: string | null) {
-  if (openWeekRunId === runId) return;
-  openWeekRunId = runId;
+function setOpenWeekMenu(menuId: string | null) {
+  if (openWeekMenuId === menuId) return;
+  openWeekMenuId = menuId;
   for (const listener of [...weekMenuListeners]) listener();
 }
 
-function useWeekMenuOpen(runId: string): boolean {
-  const openRunId = useSyncExternalStore(
+function useWeekMenuOpen(menuId: string): boolean {
+  const openId = useSyncExternalStore(
     subscribeWeekMenu,
     weekMenuSnapshot,
     weekMenuServerSnapshot,
   );
-  return openRunId === runId;
+  return openId === menuId;
 }
 
 type Props = {
@@ -91,7 +92,7 @@ export function TourStopCorrection({
   const [addStart, setAddStart] = useState("");
   const [addEnd, setAddEnd] = useState("");
   const menuId = useId();
-  const menuOpen = useWeekMenuOpen(runId);
+  const menuOpen = useWeekMenuOpen(menuId);
   const [trackedMenuOpen, setTrackedMenuOpen] = useState(menuOpen);
   // Closing Edit (or opening another week) drops an unfinished confirm.
   // A save that is already running is left to finish.
@@ -141,12 +142,12 @@ export function TourStopCorrection({
         ? `${done} It is on the waiting list until you press Save changes and send. Nothing has changed for players yet.`
         : done,
     );
-    if (openWeekRunId === runId) setOpenWeekMenu(null);
+    if (openWeekMenuId === menuId) setOpenWeekMenu(null);
     router.refresh();
   }
 
   function toggleMenu() {
-    setOpenWeekMenu(menuOpen ? null : runId);
+    setOpenWeekMenu(menuOpen ? null : menuId);
   }
 
   useEffect(() => {
