@@ -1,6 +1,7 @@
 import { ADMIN_SOURCE, ADMIN_SUPPRESSED_SOURCE, LONDON_TZ } from "./constants";
 import { londonWallTimeToIso } from "./london";
 import { isMissingSchema } from "./schema";
+import { isHiddenTourStop } from "./tour-stop-correction";
 import type { TourCurtainStamp, TourTimesNeedStop } from "./tour-times";
 
 type RestError = { message?: string; error?: string };
@@ -533,6 +534,9 @@ export type EditCurtainTimeResult = {
   set_by: string | null;
   diary_rows_moved: number;
   shows: EditCurtainTimeShow[];
+  /** Present when schedule_change_admin_draft is ON (pending draft only). */
+  draft?: boolean;
+  unsaved_count?: number;
 };
 
 /** Typed PostgREST / Postgres error from Edit time (carries message + code). */
@@ -728,15 +732,10 @@ export function tourTimesStopFromRun(
   };
 }
 
-/** Superseded duplicate stops stay stored and stay off the admin lists. */
-export function isSupersededRun(run: { review_reason?: string | null }): boolean {
-  return run.review_reason === "duplicate_of";
-}
-
 async function fetchVenueRuns(filterPath: string): Promise<CatalogVenueRun[]> {
   try {
     const rows = await restAll<CatalogVenueRun>(`${filterPath}&select=${VENUE_RUN_FULL}`);
-    return rows.map(completeVenueRun).filter((run) => !isSupersededRun(run));
+    return rows.map(completeVenueRun).filter((run) => !isHiddenTourStop(run.review_reason));
   } catch (error) {
     if (!isMissingSchema(error)) throw error;
     const rows = await restAll<CatalogVenueRun>(`${filterPath}&select=${VENUE_RUN_BASE}`);
@@ -750,6 +749,36 @@ export async function listVenueRuns(
   return fetchVenueRuns(
     `catalog_venue_runs?production_id=eq.${encodeURIComponent(productionId)}&order=start_date.asc`,
   );
+}
+
+/** Stops an admin hid. They stay in the table and stay off the live list. */
+export async function listRemovedVenueRuns(
+  productionId: string,
+): Promise<CatalogVenueRun[]> {
+  if (!productionId) return [];
+  try {
+    const rows = await restAll<CatalogVenueRun>(
+      `catalog_venue_runs?production_id=eq.${encodeURIComponent(productionId)}&review_reason=eq.admin_removed&order=start_date.asc&select=${VENUE_RUN_FULL}`,
+    );
+    return rows.map(completeVenueRun);
+  } catch (error) {
+    if (!isMissingSchema(error)) throw error;
+    return [];
+  }
+}
+
+/**
+ * One stop by id for a touring Add. Null when missing or superseded
+ * (duplicate_of). Used so the action can trust run.venue_name, not a posted name.
+ */
+export async function getVenueRun(
+  runId: string,
+): Promise<CatalogVenueRun | null> {
+  if (!runId) return null;
+  const rows = await fetchVenueRuns(
+    `catalog_venue_runs?id=eq.${encodeURIComponent(runId)}`,
+  );
+  return rows[0] ?? null;
 }
 
 /** All touring stands — used to render count summaries on the catalog list. */

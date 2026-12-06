@@ -18,8 +18,8 @@ const TIMES_SOURCE: Record<string, string> = {
 
 const REVIEW_REASON: Record<string, string> = {
   possible_tz_ghost: "Possible timezone ghost",
-  outside_itinerary: "Outside the itinerary",
-  city_clash: "City clash",
+  outside_itinerary: "Show date outside the tour's weeks",
+  city_clash: "Different town in the same week",
   source_listed_unavailable: "Source listed unavailable",
   duplicate_of: "Duplicate",
   unusual_time: "Unusual time",
@@ -77,7 +77,9 @@ export type StopTiming = {
 };
 
 export function stopNeedsSource(stop: StopTiming): boolean {
-  if (stop.review_reason === "duplicate_of") return false;
+  if (stop.review_reason === "duplicate_of" || stop.review_reason === "admin_removed") {
+    return false;
+  }
   if (stop.times_status === "tbc" || stop.times_status === "unsupported") return true;
   if (stop.needs_review) return true;
   if (stop.review_reason) return true;
@@ -89,7 +91,12 @@ export function stopStatusLabel(stop: StopTiming): string {
   if (stop.times_status === "timed") parts.push("Timed");
   else if (stop.times_status === "tbc") parts.push("TBC");
   else if (stop.times_status === "unsupported") parts.push("Unsupported");
-  if (stop.needs_review || (stop.review_reason && stop.review_reason !== "duplicate_of")) {
+  if (
+    stop.needs_review ||
+    (stop.review_reason &&
+      stop.review_reason !== "duplicate_of" &&
+      stop.review_reason !== "admin_removed")
+  ) {
     parts.push("Needs review");
   }
   return parts.length > 0 ? parts.join(" · ") : "—";

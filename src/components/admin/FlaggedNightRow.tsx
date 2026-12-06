@@ -7,7 +7,7 @@ import { formatAdminDate, formatLondonTime } from "@/lib/admin/london";
 import { reviewReasonLabel } from "@/lib/admin/labels";
 
 export function FlaggedNightRow({
-  id,
+  ids,
   productionId,
   startsAt,
   venueName,
@@ -17,8 +17,11 @@ export function FlaggedNightRow({
   venueId,
   stopStart,
   stopEnd,
+  rangeStart,
+  rangeEnd,
+  count = 1,
 }: {
-  id: string;
+  ids: string[];
   productionId: string;
   startsAt: string;
   venueName: string;
@@ -28,22 +31,32 @@ export function FlaggedNightRow({
   venueId: string | null;
   stopStart: string;
   stopEnd: string;
+  rangeStart?: string;
+  rangeEnd?: string;
+  count?: number;
 }) {
   const [hiding, setHiding] = useState(false);
   const where = [venueName, venueCity].filter(Boolean).join(", ");
   const scope = venueRunId ? "venue_run" : "venue";
+  const many = count > 1;
+  const when = many
+    ? `${formatAdminDate(rangeStart)}–${formatAdminDate(rangeEnd)} · ${where} · ${count} curtains`
+    : `${formatAdminDate(startsAt)} ${formatLondonTime(startsAt)} · ${where}`;
+  const hideQuestion = many
+    ? `Hide these ${count} curtains? They stay stored and are marked superseded.`
+    : "Hide this curtain? It stays stored and is marked superseded.";
 
   return (
     <li className="admin-look-night">
       <div className="admin-look-night-main">
-        <span>
-          {formatAdminDate(startsAt)} {formatLondonTime(startsAt)} · {where}
-        </span>
+        <span>{when}</span>
         <span className="admin-reason">{reviewReasonLabel(reviewReason)}</span>
       </div>
       <div className="admin-inline-actions">
         <form action={keepFlaggedNightAction}>
-          <input type="hidden" name="nightId" value={id} />
+          {ids.map((id) => (
+            <input key={id} type="hidden" name="nightId" value={id} />
+          ))}
           <input type="hidden" name="productionId" value={productionId} />
           <button type="submit" className="admin-tiny">
             Keep
@@ -51,9 +64,11 @@ export function FlaggedNightRow({
         </form>
         {hiding ? (
           <form action={hideFlaggedNightAction} className="admin-hide-confirm">
-            <input type="hidden" name="nightId" value={id} />
+            {ids.map((id) => (
+              <input key={id} type="hidden" name="nightId" value={id} />
+            ))}
             <input type="hidden" name="productionId" value={productionId} />
-            <p>Hide this curtain? It stays stored and is marked superseded.</p>
+            <p>{hideQuestion}</p>
             <button type="submit" className="admin-compact">
               Hide
             </button>

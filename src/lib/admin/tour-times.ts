@@ -184,6 +184,24 @@ export function formatStopDateRange(start: string, end: string): string {
   return `${a} – ${b}`;
 }
 
+/** Curtains that are on one list and not the other. Matching clocks are left out. */
+export function conflictingCurtains(
+  adminTimes: TourCurtainStamp[],
+  scrapedTimes: TourCurtainStamp[],
+): { admin: TourCurtainStamp[]; scraped: TourCurtainStamp[] } {
+  const key = (stamp: TourCurtainStamp) => `${stamp.date}|${stamp.time}`;
+  const adminKeys = new Set(adminTimes.map(key));
+  const scrapedKeys = new Set(scrapedTimes.map(key));
+  const sort = (stamps: TourCurtainStamp[]) =>
+    [...stamps].sort((a, b) =>
+      a.date === b.date ? a.time.localeCompare(b.time) : a.date.localeCompare(b.date),
+    );
+  return {
+    admin: sort(adminTimes.filter((stamp) => !scrapedKeys.has(key(stamp)))),
+    scraped: sort(scrapedTimes.filter((stamp) => !adminKeys.has(key(stamp)))),
+  };
+}
+
 export function formatCurtainPreview(stamps: TourCurtainStamp[]): string {
   if (stamps.length === 0) return "0 curtains";
   const byDay = new Map<string, string[]>();
@@ -281,6 +299,70 @@ export async function loadTourTimesTabCount(weeks = 8): Promise<number | null> {
   } catch {
     return null;
   }
+}
+
+export async function fetchTourStopAttachmentCounts(
+  runId: string,
+): Promise<unknown> {
+  return serviceRest<unknown>("rpc/admin_tour_stop_attachment_counts", {
+    method: "POST",
+    body: JSON.stringify({ p_run_id: runId }),
+  });
+}
+
+export async function removeTourStop(input: {
+  runId: string;
+  setBy: string;
+}): Promise<Record<string, unknown>> {
+  return serviceRest<Record<string, unknown>>("rpc/admin_remove_tour_stop", {
+    method: "POST",
+    body: JSON.stringify({ p_run_id: input.runId, p_set_by: input.setBy }),
+  });
+}
+
+export async function restoreTourStop(input: {
+  runId: string;
+  setBy: string;
+}): Promise<Record<string, unknown>> {
+  return serviceRest<Record<string, unknown>>("rpc/admin_restore_tour_stop", {
+    method: "POST",
+    body: JSON.stringify({ p_run_id: input.runId, p_set_by: input.setBy }),
+  });
+}
+
+export async function changeTourStopVenue(input: {
+  runId: string;
+  venueId: string;
+  setBy: string;
+}): Promise<Record<string, unknown>> {
+  return serviceRest<Record<string, unknown>>("rpc/admin_change_tour_stop_venue", {
+    method: "POST",
+    body: JSON.stringify({
+      p_run_id: input.runId,
+      p_venue_id: input.venueId,
+      p_set_by: input.setBy,
+    }),
+  });
+}
+
+/** Dates only. The database does not invent curtain times. */
+export async function addTourStop(input: {
+  productionId: string;
+  venueId: string;
+  startDate: string;
+  endDate: string;
+  setBy: string;
+}): Promise<Record<string, unknown>> {
+  return serviceRest<Record<string, unknown>>("rpc/admin_add_tour_stop", {
+    method: "POST",
+    body: JSON.stringify({
+      p_production_id: input.productionId,
+      p_venue_id: input.venueId,
+      p_start: input.startDate,
+      p_end: input.endDate,
+      p_set_by: input.setBy,
+    }),
+  });
 }
 
 export async function setTourStopTimes(input: {
