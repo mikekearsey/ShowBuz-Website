@@ -20,13 +20,15 @@ export type FlaggedGroup = {
   venueId: string | null;
 };
 
-function dayGap(earlier: string, later: string): number {
-  const left = /^(\d{4})-(\d{2})-(\d{2})$/.exec(earlier);
-  const right = /^(\d{4})-(\d{2})-(\d{2})$/.exec(later);
-  if (!left || !right) return 99;
-  const a = Date.UTC(Number(left[1]), Number(left[2]) - 1, Number(left[3]));
-  const b = Date.UTC(Number(right[1]), Number(right[2]) - 1, Number(right[3]));
-  return Math.round((b - a) / 86_400_000);
+/** Monday of the calendar week that contains this London date. */
+function weekStart(ymd: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!match) return ymd;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  const weekday = date.getUTCDay();
+  const backToMonday = weekday === 0 ? 6 : weekday - 1;
+  date.setUTCDate(date.getUTCDate() - backToMonday);
+  return date.toISOString().slice(0, 10);
 }
 
 function toGroup(key: string, nights: FlaggedNight[]): FlaggedGroup {
@@ -51,10 +53,10 @@ function toGroup(key: string, nights: FlaggedNight[]): FlaggedGroup {
 }
 
 /**
- * Outside-the-weeks rows share a show, a theatre and a town, and stay in one
- * row while the dates are at most two days apart (a dark Sunday still counts
- * as the same week). A city clash also has to be the same week.
- * Anything else stays one curtain per row.
+ * Outside-the-weeks rows and city clashes share a show, a theatre, a town
+ * and a Monday-to-Sunday week. A dark day does not join the next week.
+ * A city clash also stays with the saved week it disagrees with, when there
+ * is one. Anything else stays one curtain per row.
  */
 export function groupFlaggedNights(nights: FlaggedNight[]): FlaggedGroup[] {
   const singles: FlaggedGroup[] = [];
@@ -71,7 +73,8 @@ export function groupFlaggedNights(nights: FlaggedNight[]): FlaggedGroup[] {
       reason,
       night.venueName.trim().toLowerCase(),
       (night.venueCity ?? "").trim().toLowerCase(),
-      reason === "city_clash" ? `${night.stopStart}|${night.stopEnd}|${night.venueRunId ?? ""}` : "",
+      weekStart(londonYmd(night.startsAt)),
+      reason === "city_clash" ? (night.venueRunId ?? "") : "",
     ].join("|");
     const list = buckets.get(key) ?? [];
     list.push(night);
@@ -80,25 +83,7 @@ export function groupFlaggedNights(nights: FlaggedNight[]): FlaggedGroup[] {
 
   const grouped: FlaggedGroup[] = [];
   for (const [key, list] of buckets) {
-    const sorted = [...list].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-    if (sorted[0]?.reviewReason === "city_clash") {
-      grouped.push(toGroup(key, sorted));
-      continue;
-    }
-    let cluster: FlaggedNight[] = [];
-    let previous = "";
-    let part = 0;
-    for (const night of sorted) {
-      const day = londonYmd(night.startsAt);
-      if (cluster.length > 0 && dayGap(previous, day) > 2) {
-        grouped.push(toGroup(`${key}|${part}`, cluster));
-        part += 1;
-        cluster = [];
-      }
-      cluster.push(night);
-      previous = day;
-    }
-    if (cluster.length > 0) grouped.push(toGroup(`${key}|${part}`, cluster));
+    grouped.push(toGroup(key, list));
   }
 
   return [...grouped, ...singles].sort(
