@@ -106,9 +106,10 @@ function useRunWriteLocked(runId: string): boolean {
   );
 }
 
-type WeekNotice = { runId: string; kind: "ok" | "error"; text: string };
+type WeekNotice = { kind: "ok" | "error"; text: string };
 
-let weekNotice: WeekNotice | null = null;
+const EMPTY_NOTICES: ReadonlyMap<string, WeekNotice> = new Map();
+let weekNotices: ReadonlyMap<string, WeekNotice> = EMPTY_NOTICES;
 const noticeListeners = new Set<() => void>();
 
 function subscribeNotice(listener: () => void) {
@@ -118,36 +119,39 @@ function subscribeNotice(listener: () => void) {
   };
 }
 
-function noticeSnapshot(): WeekNotice | null {
-  return weekNotice;
+function noticeSnapshot(): ReadonlyMap<string, WeekNotice> {
+  return weekNotices;
 }
 
-function noticeServerSnapshot(): WeekNotice | null {
-  return null;
+function noticeServerSnapshot(): ReadonlyMap<string, WeekNotice> {
+  return EMPTY_NOTICES;
 }
 
-function publishWeekNotice(next: WeekNotice | null) {
-  weekNotice = next;
+function publishWeekNotices(next: ReadonlyMap<string, WeekNotice>) {
+  weekNotices = next;
   for (const listener of [...noticeListeners]) listener();
 }
 
 function reportWeekResult(runId: string, kind: WeekNotice["kind"], text: string) {
-  publishWeekNotice({ runId, kind, text });
+  const next = new Map(weekNotices);
+  next.set(runId, { kind, text });
+  publishWeekNotices(next);
 }
 
 function clearWeekNotice(runId: string) {
-  if (weekNotice?.runId !== runId) return;
-  publishWeekNotice(null);
+  if (!weekNotices.has(runId)) return;
+  const next = new Map(weekNotices);
+  next.delete(runId);
+  publishWeekNotices(next);
 }
 
 function useWeekNotice(runId: string): WeekNotice | null {
-  const notice = useSyncExternalStore(
+  const notices = useSyncExternalStore(
     subscribeNotice,
     noticeSnapshot,
     noticeServerSnapshot,
   );
-  if (!notice || notice.runId !== runId) return null;
-  return notice;
+  return notices.get(runId) ?? null;
 }
 
 type Props = {
@@ -237,12 +241,16 @@ export function TourStopCorrection({
 
   function toggleMenu() {
     if (writeLocked) return;
+    const next = menuOpen ? null : menuId;
+    if (openWeekMenuId && writingMenuIds.has(openWeekMenuId) && next !== openWeekMenuId) {
+      return;
+    }
     if (!menuOpen) {
       setNote(null);
       setError(null);
       clearWeekNotice(runId);
     }
-    setOpenWeekMenu(menuOpen ? null : menuId);
+    setOpenWeekMenu(next);
   }
 
   function showError(text: string) {
@@ -262,9 +270,7 @@ export function TourStopCorrection({
         setAddStart("");
         setAddEnd("");
         setError(null);
-        if (weekNotice?.runId === runId && weekNotice.kind === "error") {
-          clearWeekNotice(runId);
-        }
+        if (weekNotices.get(runId)?.kind === "error") clearWeekNotice(runId);
       }
       menuWasOpen.current = open;
     };
