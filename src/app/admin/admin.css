@@ -722,13 +722,37 @@
 
 .admin-tour-stop-correction {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-2);
   margin-top: var(--space-2);
+  max-width: 100%;
+}
+
+/* The three week actions, shown only while Edit is open. */
+.admin-tour-stop-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  max-width: 100%;
+}
+
+.admin-tour-stop-menu :is(.admin-tour-stop-text, .admin-tour-times-cancel) {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
 }
 
 .admin-tour-stop-confirm {
-  flex-basis: 100%;
+  width: 100%;
+}
+
+/* Venues list: Edit sits under the theatre name, lined up with that row. */
+.admin-itinerary-list .admin-tour-stop-correction {
+  margin-top: 0;
+  padding: 0 var(--space-2) var(--space-2);
 }
 
 .admin-app

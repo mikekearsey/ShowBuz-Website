@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useId, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   addTourStopAction,
@@ -14,10 +14,47 @@ import {
   addWeekDateError,
   confirmStopSentence,
   depBookingBlockMessage,
+  editWeekButtonLabel,
+  editWeekPlaceAndRange,
   filterVenueChoices,
   type TourStopAttachmentPreview,
   type VenueChoice,
 } from "@/lib/admin/tour-stop-correction";
+
+/**
+ * One open week menu on the page. Opening Edit on another week closes this one.
+ * A module store so every list (venues, tour times) shares the rule without a wrapper.
+ */
+const weekMenuListeners = new Set<() => void>();
+let openWeekRunId: string | null = null;
+
+function subscribeWeekMenu(listener: () => void) {
+  weekMenuListeners.add(listener);
+  return () => weekMenuListeners.delete(listener);
+}
+
+function weekMenuSnapshot(): string | null {
+  return openWeekRunId;
+}
+
+function weekMenuServerSnapshot(): string | null {
+  return null;
+}
+
+function setOpenWeekMenu(runId: string | null) {
+  if (openWeekRunId === runId) return;
+  openWeekRunId = runId;
+  for (const listener of [...weekMenuListeners]) listener();
+}
+
+function useWeekMenuOpen(runId: string): boolean {
+  const openRunId = useSyncExternalStore(
+    subscribeWeekMenu,
+    weekMenuSnapshot,
+    weekMenuServerSnapshot,
+  );
+  return openRunId === runId;
+}
 
 type Props = {
   runId: string;
@@ -53,6 +90,22 @@ export function TourStopCorrection({
   const [chosen, setChosen] = useState<VenueChoice | null>(null);
   const [addStart, setAddStart] = useState("");
   const [addEnd, setAddEnd] = useState("");
+  const menuId = useId();
+  const menuOpen = useWeekMenuOpen(runId);
+  const [trackedMenuOpen, setTrackedMenuOpen] = useState(menuOpen);
+  // Closing Edit (or opening another week) drops an unfinished confirm.
+  // A save that is already running is left to finish.
+  if (trackedMenuOpen !== menuOpen) {
+    setTrackedMenuOpen(menuOpen);
+    if (trackedMenuOpen && !menuOpen && !pending) {
+      setPreview(null);
+      setMode(null);
+      setChosen(null);
+      setQuery("");
+      setAddStart("");
+      setAddEnd("");
+    }
+  }
 
   function reset() {
     setPreview(null);
@@ -88,8 +141,22 @@ export function TourStopCorrection({
         ? `${done} It is on the waiting list until you press Save changes and send. Nothing has changed for players yet.`
         : done,
     );
+    if (openWeekRunId === runId) setOpenWeekMenu(null);
     router.refresh();
   }
+
+  function toggleMenu() {
+    setOpenWeekMenu(menuOpen ? null : runId);
+  }
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenWeekMenu(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
 
   function confirmRemove() {
     if (!preview || preview.blocked) return;
@@ -183,6 +250,14 @@ export function TourStopCorrection({
     })
     : "";
   const matches = filterVenueChoices(venues, query);
+  const weekLabelInput = {
+    venueName,
+    city,
+    startDate,
+    endDate,
+  };
+  const editLabel = editWeekButtonLabel(weekLabelInput);
+  const weekLabel = editWeekPlaceAndRange(weekLabelInput);
 
   return (
     <div className="admin-tour-stop-correction">
@@ -199,38 +274,52 @@ export function TourStopCorrection({
         <>
           <button
             type="button"
-            className="admin-tour-times-cancel"
-            onClick={() => loadPreview("remove")}
-            disabled={pending}
+            className="admin-tiny"
+            aria-expanded={menuOpen}
+            aria-controls={menuOpen ? menuId : undefined}
+            aria-label={editLabel}
+            onClick={toggleMenu}
           >
-            Cancel this week.
+            Edit
           </button>
-          <button
-            type="button"
-            className="admin-tour-stop-text"
-            onClick={() => loadPreview("move")}
-            disabled={pending}
-          >
-            Wrong theatre: change venue.
-          </button>
-          <button
-            type="button"
-            className="admin-tour-stop-text"
-            onClick={() => {
-              setError(null);
-              setNote(null);
-              setPreview(null);
-              setChosen(null);
-              setMode("add");
-            }}
-            disabled={pending}
-          >
-            Add a week at another theatre.
-          </button>
+          {menuOpen ? (
+            <div id={menuId} className="admin-tour-stop-menu" role="group" aria-label={weekLabel}>
+              <button
+                type="button"
+                className="admin-tour-times-cancel"
+                onClick={() => loadPreview("remove")}
+                disabled={pending}
+              >
+                Cancel this week.
+              </button>
+              <button
+                type="button"
+                className="admin-tour-stop-text"
+                onClick={() => loadPreview("move")}
+                disabled={pending}
+              >
+                Wrong theatre: change venue.
+              </button>
+              <button
+                type="button"
+                className="admin-tour-stop-text"
+                onClick={() => {
+                  setError(null);
+                  setNote(null);
+                  setPreview(null);
+                  setChosen(null);
+                  setMode("add");
+                }}
+                disabled={pending}
+              >
+                Add a week at another theatre.
+              </button>
+            </div>
+          ) : null}
         </>
       )}
 
-      {mode === "add" ? (
+      {menuOpen && mode === "add" ? (
         <div className="admin-tour-stop-confirm" role="region" aria-label="Add a week">
           <p>
             Add a week for {showName}. Dates only. No show times are made up.
@@ -286,7 +375,7 @@ export function TourStopCorrection({
         </div>
       ) : null}
 
-      {preview && mode && mode !== "add" ? (
+      {menuOpen && preview && mode && mode !== "add" ? (
         <div className="admin-tour-stop-confirm" role="region" aria-label="Confirm stop change">
           <p>{sentence}</p>
           {preview.blocked ? (

@@ -8,6 +8,7 @@ import {
   confirmStopSentence,
   curtainSaveNeedsOneError,
   depBookingBlockMessage,
+  editWeekButtonLabel,
   filterVenueChoices,
   formatStopActionLine,
   isHiddenTourStop,
@@ -122,6 +123,27 @@ describe("tour stop correction", () => {
     assert.match(
       formatStopActionLine({ action: "restore_stop", venueName: "Theatre Royal", city: "Norwich" }),
       /Waiting to put Theatre Royal, Norwich back/,
+    );
+  });
+
+  it("Edit button names the theatre and the week", () => {
+    assert.equal(
+      editWeekButtonLabel({
+        venueName: "Sunderland Empire",
+        city: "Sunderland",
+        startDate: "2026-08-13",
+        endDate: "2026-08-22",
+      }),
+      "Edit Sunderland Empire 13–22 Aug 2026",
+    );
+    assert.equal(
+      editWeekButtonLabel({
+        venueName: "Theatre Royal",
+        city: "Norwich",
+        startDate: "2026-12-28",
+        endDate: "2027-01-03",
+      }),
+      "Edit Theatre Royal, Norwich 28 Dec 2026–3 Jan 2027",
     );
   });
 });
