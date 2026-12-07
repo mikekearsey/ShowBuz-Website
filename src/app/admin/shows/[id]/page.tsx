@@ -700,6 +700,7 @@ export default async function AdminShowPage({
               productionId={production.id}
               url={coverage?.officialTourUrl ?? null}
               source={coverage?.officialTourUrlSource ?? null}
+              foundAt={coverage?.officialTourUrlUpdatedAt ?? null}
               rechecking={coverage ? tourIsRechecking(coverage) : false}
             />
           ) : null}

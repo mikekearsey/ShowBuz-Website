@@ -38,8 +38,25 @@ export function httpsUrl(value: string): string | null {
   }
 }
 
-export function officialSourceLabel(source: string | null | undefined): string | null {
-  if (source === "scrape") return "found by scrape";
+export function formatTourPageFound(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    day: "numeric",
+    month: "short",
+  }).format(date);
+}
+
+export function officialSourceLabel(
+  source: string | null | undefined,
+  foundAt?: string | null,
+): string | null {
+  if (source === "scrape") {
+    const found = formatTourPageFound(foundAt);
+    return found ? `stops read from this page · found ${found}` : "stops read from this page";
+  }
   if (source === "admin") return "set by admin";
   return null;
 }
