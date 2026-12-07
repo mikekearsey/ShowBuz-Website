@@ -1,0 +1,128 @@
+/**
+ * Date lines and the past-curtain check for Tour times.
+ * No database and no Next.js, so the tests can run on their own.
+ */
+
+export type TourCurtainStamp = { date: string; time: string };
+
+/** "Tue 24 Nov" from a calendar YYYY-MM-DD (noon UTC, no zone convert of times). */
+export function formatRunDayLabel(ymd: string): string {
+  return formatCalendarDay(ymd, false);
+}
+
+/** "Wed 2 Dec 2026" — same calendar style, year always included. */
+export function formatRunDayWithYear(ymd: string): string {
+  return formatCalendarDay(ymd, true);
+}
+
+function formatCalendarDay(ymd: string, withYear: boolean): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!match) return ymd;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
+  // en-GB inserts a comma once the year is included ("Wed, 2 Dec 2026").
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    ...(withYear ? { year: "numeric" as const } : {}),
+    timeZone: "UTC",
+  })
+    .format(date)
+    .replace(/,/g, "");
+}
+
+export function formatStopDateRange(start: string, end: string): string {
+  return joinDateRange(formatRunDayLabel(start), formatRunDayLabel(end), start, end);
+}
+
+/** Card header on Robot sees different times: "Wed 17 Nov 2027 – Fri 31 Dec 2027". */
+export function formatStopDateRangeWithYear(start: string, end: string): string {
+  return joinDateRange(formatRunDayWithYear(start), formatRunDayWithYear(end), start, end);
+}
+
+function joinDateRange(startLabel: string, endLabel: string, start: string, end: string): string {
+  if (start === end) return startLabel;
+  return `${startLabel} – ${endLabel}`;
+}
+
+/** Curtains that are on one list and not the other. Matching clocks are left out. */
+export function conflictingCurtains(
+  adminTimes: TourCurtainStamp[],
+  scrapedTimes: TourCurtainStamp[],
+): { admin: TourCurtainStamp[]; scraped: TourCurtainStamp[] } {
+  const key = (stamp: TourCurtainStamp) => `${stamp.date}|${stamp.time}`;
+  const adminKeys = new Set(adminTimes.map(key));
+  const scrapedKeys = new Set(scrapedTimes.map(key));
+  const sort = (stamps: TourCurtainStamp[]) =>
+    [...stamps].sort((a, b) =>
+      a.date === b.date ? a.time.localeCompare(b.time) : a.date.localeCompare(b.date),
+    );
+  return {
+    admin: sort(adminTimes.filter((stamp) => !scrapedKeys.has(key(stamp)))),
+    scraped: sort(scrapedTimes.filter((stamp) => !adminKeys.has(key(stamp)))),
+  };
+}
+
+function curtainPreviewParts(
+  stamps: TourCurtainStamp[],
+  dayLabel: (date: string) => string,
+): string {
+  if (stamps.length === 0) return "0 curtains";
+  const byDay = new Map<string, string[]>();
+  for (const stamp of [...stamps].sort((x, y) =>
+    x.date === y.date ? x.time.localeCompare(y.time) : x.date.localeCompare(y.date),
+  )) {
+    const times = byDay.get(stamp.date) ?? [];
+    times.push(stamp.time);
+    byDay.set(stamp.date, times);
+  }
+  const parts: string[] = [];
+  for (const [date, times] of byDay) {
+    parts.push(`${dayLabel(date)} ${times.join(", ")}`);
+  }
+  const noun = stamps.length === 1 ? "curtain" : "curtains";
+  return `${stamps.length} ${noun}: ${parts.join(" · ")}`;
+}
+
+export function formatCurtainPreview(stamps: TourCurtainStamp[]): string {
+  return curtainPreviewParts(stamps, (date) => formatRunDayLabel(date).split(" ")[0] ?? date);
+}
+
+/**
+ * Robot-disagreement list: "Wed 2 Dec 2026 19:30 · Thu 3 Dec 2026 14:30, 19:30".
+ * Same-day clocks stay on one date. The year is always included.
+ */
+export function formatCurtainPreviewFull(stamps: TourCurtainStamp[]): string {
+  return curtainPreviewParts(stamps, formatRunDayWithYear);
+}
+
+/** YYYY-MM-DD in Europe/London. Curtains before this date are not a real mismatch. */
+export function londonCalendarDate(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const pick = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return `${pick("year")}-${pick("month")}-${pick("day")}`;
+}
+
+/**
+ * Drop curtains dated before today (London), then the curtains that still
+ * disagree. Nothing is written. Null means the card should not be shown.
+ */
+export function futureCurtainDisagreement(
+  adminTimes: TourCurtainStamp[],
+  scrapedTimes: TourCurtainStamp[],
+  todayYmd: string,
+): { adminTimes: TourCurtainStamp[]; scrapedTimes: TourCurtainStamp[] } | null {
+  const stillAhead = (stamps: TourCurtainStamp[]) =>
+    stamps.filter((stamp) => stamp.date >= todayYmd);
+  const admin = stillAhead(adminTimes);
+  const scraped = stillAhead(scrapedTimes);
+  const clash = conflictingCurtains(admin, scraped);
+  if (clash.admin.length === 0 && clash.scraped.length === 0) return null;
+  return { adminTimes: admin, scrapedTimes: scraped };
+}

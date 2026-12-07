@@ -2130,6 +2130,11 @@ button.admin-curtain-time:focus-visible {
   font-weight: 600;
 }
 
+.admin-tour-times-card h3 a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .admin-tour-times-meta {
   margin: 0 0 var(--space-1);
   color: var(--text-secondary);

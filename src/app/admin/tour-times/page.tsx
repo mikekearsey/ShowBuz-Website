@@ -16,8 +16,8 @@ import {
 } from "@/lib/admin/schedule-draft";
 import {
   conflictingCurtains,
-  formatCurtainPreview,
-  formatStopDateRange,
+  formatCurtainPreviewFull,
+  formatStopDateRangeWithYear,
   loadTourTimesAttention,
   type TourCurtainStamp,
 } from "@/lib/admin/tour-times";
@@ -28,7 +28,7 @@ function venueLine(venueName: string, city: string): string {
 
 function differingLine(stamps: TourCurtainStamp[]): string {
   if (stamps.length === 0) return "No differing time";
-  return formatCurtainPreview(stamps);
+  return formatCurtainPreviewFull(stamps);
 }
 
 function DisagreeTimes({
@@ -278,11 +278,15 @@ export default async function AdminTourTimesPage() {
                   <article key={row.runId} className="admin-tour-times-card readonly">
                     <header className="admin-tour-times-card-head">
                       <div>
-                        <h3>{row.productionName}</h3>
+                        <h3>
+                          <Link href={`/admin/shows/${row.productionId}`}>
+                            {row.productionName}
+                          </Link>
+                        </h3>
                         <p className="admin-tour-times-meta">
                           {venueLine(row.venueName, row.city)}
                           {venueLine(row.venueName, row.city) ? " · " : ""}
-                          {formatStopDateRange(row.startDate, row.endDate)}
+                          {formatStopDateRangeWithYear(row.startDate, row.endDate)}
                         </p>
                       </div>
                       {row.sourceUrl ? (
