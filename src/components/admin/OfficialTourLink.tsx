@@ -12,9 +12,10 @@ function shortUrl(value: string): string {
   try {
     const url = new URL(value);
     const path = `${url.hostname}${url.pathname}`.replace(/\/$/, "");
-    return path.length > 48 ? `${path.slice(0, 46)}…` : path;
+    if (path.length <= 48) return path;
+    return `…${path.slice(-47)}`;
   } catch {
-    return value;
+    return value.length > 48 ? `…${value.slice(-47)}` : value;
   }
 }
 
@@ -23,6 +24,7 @@ export function OfficialTourLink({
   url,
   source,
   rechecking,
+  foundAt = null,
   startEditing = false,
   poll = true,
 }: {
@@ -30,6 +32,7 @@ export function OfficialTourLink({
   url: string | null;
   source: "scrape" | "admin" | null;
   rechecking: boolean;
+  foundAt?: string | null;
   startEditing?: boolean;
   poll?: boolean;
 }) {
@@ -46,7 +49,7 @@ export function OfficialTourLink({
   const waiting = rechecking || localWaiting;
   const shownUrl = override && override.url !== url ? override.url : url;
   const shownSource = override && override.url !== url ? override.source : source;
-  const label = officialSourceLabel(shownSource);
+  const label = officialSourceLabel(shownSource, foundAt);
   const safe = shownUrl ? httpsUrl(shownUrl) : null;
 
   useEffect(() => {
@@ -139,7 +142,7 @@ export function OfficialTourLink({
                 {shortUrl(safe)}
               </a>
             ) : (
-              <span className="admin-muted">No official page</span>
+              <span className="admin-muted">no tour page found yet</span>
             )}
             <button
               type="button"
@@ -152,7 +155,7 @@ export function OfficialTourLink({
               Edit
             </button>
           </div>
-          {label ? <span className="admin-source-label">{label}</span> : null}
+          {safe && label ? <span className="admin-source-label">{label}</span> : null}
           {waiting ? <span className="admin-recheck">Re-checking…</span> : null}
         </>
       )}

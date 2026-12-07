@@ -363,6 +363,7 @@ export async function CatalogShowsList({
                       productionId={show.id}
                       url={cov?.officialTourUrl ?? null}
                       source={cov?.officialTourUrlSource ?? null}
+                      foundAt={cov?.officialTourUrlUpdatedAt ?? null}
                       rechecking={cov ? tourIsRechecking(cov) : false}
                     />
                   ) : null}
