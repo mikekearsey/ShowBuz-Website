@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { saveTourStopTimesAction } from "@/app/admin/actions";
 import { TourStopCorrection } from "@/components/admin/TourStopCorrection";
@@ -379,7 +380,9 @@ export function TourTimesStopCard({
     <article className="admin-tour-times-card">
       <header className="admin-tour-times-card-head">
         <div>
-          <h3>{stop.productionName}</h3>
+          <h3>
+            <Link href={`/admin/shows/${stop.productionId}`}>{stop.productionName}</Link>
+          </h3>
           <p className="admin-tour-times-meta">
             {venueLine}
             {venueLine ? " · " : ""}

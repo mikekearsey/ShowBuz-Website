@@ -1,8 +1,24 @@
 import { isMissingSchema, plainAdminError } from "@/lib/admin/schema";
+import {
+  futureCurtainDisagreement,
+  londonCalendarDate,
+  type TourCurtainStamp,
+} from "./tour-times-format";
+
+export type { TourCurtainStamp } from "./tour-times-format";
+export {
+  conflictingCurtains,
+  formatCurtainPreview,
+  formatCurtainPreviewFull,
+  formatRunDayLabel,
+  formatRunDayWithYear,
+  formatStopDateRange,
+  formatStopDateRangeWithYear,
+  futureCurtainDisagreement,
+  londonCalendarDate,
+} from "./tour-times-format";
 
 type RestErrorBody = { message?: string; error?: string; code?: string; hint?: string };
-
-export type TourCurtainStamp = { date: string; time: string };
 
 /**
  * Before 17:00 = matinee; 17:00 or later = evening.
@@ -164,63 +180,6 @@ export function eachRunDay(startDate: string, endDate: string): string[] {
   return days;
 }
 
-/** "Tue 24 Nov" from a calendar YYYY-MM-DD (noon UTC, no zone convert of times). */
-export function formatRunDayLabel(ymd: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
-  if (!match) return ymd;
-  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
-  return new Intl.DateTimeFormat("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(date);
-}
-
-export function formatStopDateRange(start: string, end: string): string {
-  const a = formatRunDayLabel(start);
-  const b = formatRunDayLabel(end);
-  if (start === end) return a;
-  return `${a} – ${b}`;
-}
-
-/** Curtains that are on one list and not the other. Matching clocks are left out. */
-export function conflictingCurtains(
-  adminTimes: TourCurtainStamp[],
-  scrapedTimes: TourCurtainStamp[],
-): { admin: TourCurtainStamp[]; scraped: TourCurtainStamp[] } {
-  const key = (stamp: TourCurtainStamp) => `${stamp.date}|${stamp.time}`;
-  const adminKeys = new Set(adminTimes.map(key));
-  const scrapedKeys = new Set(scrapedTimes.map(key));
-  const sort = (stamps: TourCurtainStamp[]) =>
-    [...stamps].sort((a, b) =>
-      a.date === b.date ? a.time.localeCompare(b.time) : a.date.localeCompare(b.date),
-    );
-  return {
-    admin: sort(adminTimes.filter((stamp) => !scrapedKeys.has(key(stamp)))),
-    scraped: sort(scrapedTimes.filter((stamp) => !adminKeys.has(key(stamp)))),
-  };
-}
-
-export function formatCurtainPreview(stamps: TourCurtainStamp[]): string {
-  if (stamps.length === 0) return "0 curtains";
-  const byDay = new Map<string, string[]>();
-  for (const stamp of [...stamps].sort((x, y) =>
-    x.date === y.date ? x.time.localeCompare(y.time) : x.date.localeCompare(y.date),
-  )) {
-    const times = byDay.get(stamp.date) ?? [];
-    times.push(stamp.time);
-    byDay.set(stamp.date, times);
-  }
-  const parts: string[] = [];
-  for (const [date, times] of byDay) {
-    const weekday = formatRunDayLabel(date).split(" ")[0] ?? date;
-    parts.push(`${weekday} ${times.join(", ")}`);
-  }
-  const noun = stamps.length === 1 ? "curtain" : "curtains";
-  return `${stamps.length} ${noun}: ${parts.join(" · ")}`;
-}
-
 export async function loadTourTimesAttention(
   weeks = 8,
 ): Promise<TourTimesSnapshot> {
@@ -240,6 +199,7 @@ export async function loadTourTimesAttention(
   const robotDisagrees: TourTimesDisagree[] = [];
   let laterCount = 0;
   let filledToday = 0;
+  const todayLondon = londonCalendarDate();
 
   for (const row of rows) {
     if (row.group === "summary") {
@@ -265,6 +225,12 @@ export async function loadTourTimesAttention(
       continue;
     }
     if (row.group === "robot_disagrees") {
+      const open = futureCurtainDisagreement(
+        asStamps(row.admin_times),
+        asStamps(row.scraped_times),
+        todayLondon,
+      );
+      if (!open) continue;
       robotDisagrees.push({
         runId: row.run_id,
         productionId: row.production_id,
@@ -274,8 +240,8 @@ export async function loadTourTimesAttention(
         startDate: row.start_date ?? "",
         endDate: row.end_date ?? "",
         boxOfficeUrl: row.box_office_url,
-        adminTimes: asStamps(row.admin_times),
-        scrapedTimes: asStamps(row.scraped_times),
+        adminTimes: open.adminTimes,
+        scrapedTimes: open.scrapedTimes,
         sourceUrl: row.source_url,
       });
     }
