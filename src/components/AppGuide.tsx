@@ -10,6 +10,7 @@ type Shot = {
 type Step = {
   text: string;
   shots?: Shot[];
+  heading?: string;
 };
 
 type Guide = {
@@ -26,6 +27,10 @@ function shot(file: string, alt: string, caption: string): Shot {
 
 function step(text: string, ...shots: Shot[]): Step {
   return shots.length > 0 ? { text, shots } : { text };
+}
+
+function headed(heading: string, text: string): Step {
+  return { heading, text };
 }
 
 const guides: Guide[] = [
@@ -460,38 +465,32 @@ const guides: Guide[] = [
     where: "Bookings",
     title: "Invoices",
     steps: [
-      step(
-        "If you are a dep, invoices stay off until you turn them on. Open Settings, then Invoice details, and turn on “Create invoices for me”.",
+      headed(
+        "If you’re a dep",
+        "Invoices are off until you turn them on. Go to Settings, then Invoice details, and switch on “Create invoices for me”. Fill in your payment details, choosing Individual or Company, and add your VAT number if you charge VAT. You can also set how your invoice numbers look and how many days you give people to pay. The defaults work for most people. Tap Save when you’re done.",
       ),
       step(
-        "Payment Details is the name and the bank on the invoice. Choose Individual or Company. A company adds Company Name, Address, and Company reg. An individual can add a UTR. Everyone adds Bank Name, Account name, Sort Code, and Account No. Turn on VAT Registered, and fill in VAT no., if you charge VAT.",
+        "Once a cover is finished and confirmed, go to Bookings, then Invoices. Any show with covers not yet invoiced is green, with a count. Tap it, then tap Generate Invoice to see a summary of the lines and total. Sundays and bank holidays are charged at double the show fee, while onstage and costume fees are never doubled. If you’re VAT registered, 20% VAT is added.",
       ),
       step(
-        "Still on Invoice details: Prefix, Next number, and Digits make the invoice number. Next number starts at 1, and Digits at 4. Pay within is how many days you ask to be paid, and it starts at 14. Tap Save.",
+        "Use the + to add anything extra, like travel or accommodation. When you’re happy, tap Send. The chair gets the PDF by email and an in-app alert, and you get a copy.",
       ),
       step(
-        "Play the show. When that cover is finished and confirmed, open Bookings, then Invoices. Shows are listed A to Z, with the chair’s name underneath. The same show is listed twice when two people chair it. A green name and a number are curtains not yet on an invoice you have sent. A show with nothing to invoice stays the normal colour, and a tap does nothing.",
+        "If you’d rather start again, Close then Discard throws the invoice away and puts those covers back on the list. Any extra lines you added are lost.",
       ),
       step(
-        "Tap a green show. The curtains are listed, oldest first, then Generate Invoice. A red Close on that row folds the list back up, and does not make an invoice. Review & send shows the number, the lines, and the total. The fee is the show fee. A Sunday or a bank holiday is twice that fee, and the line says Sunday (2×) or Bank holiday (2×). An onstage fee and a costume fee stay as their own lines, and they are not doubled. If you are VAT registered, 20% VAT is added. If you are not, there is no VAT.",
+        "Past invoices are at the bottom of the Invoices page. Open one to view the PDF or issue a credit note, which you then Approve & send. Download saves all the PDFs as a ZIP, along with a spreadsheet ready for Xero.",
+      ),
+      headed(
+        "If you chair a show",
+        "Dep invoices arrive as a New invoice alert and an email with the PDF attached. ShowBuz doesn’t mark invoices as paid, so you’ll need to pay the dep from your own bank.",
       ),
       step(
-        "The + is Add a line. Use it for an extra, such as travel or accommodation. Type a description and an amount, then Add. The blue Send asks “Send PDF to” that person “by app & email”. Send sends the PDF. The chair gets an alert titled New invoice, and an email with the PDF. You get an email copy. Its subject starts “Your copy of invoice”, then the number. Their subject is your full name, then Invoice and the number, then the show.",
+        "To see them all in one place, go to Deps, then To Do, then Dep list, then New invoices. New means you haven’t opened them yet, and Opened is everything else. Tap a row to open the PDF, or use Download for a ZIP you can import into Xero as bills.",
       ),
-      step(
-        "The red Close asks “Discard this invoice?”. Discard throws it away, and those curtains go back on the list. Extra lines you typed are lost. Cancel keeps the invoice open. Cancel on the send question does the same: the invoice stays.",
-      ),
-      step(
-        "Past invoices is at the bottom of Invoices. Each sent invoice shows its number. Open it, then Open PDF. Issue a credit starts a credit note. Approve & send sends that note. Download saves a ZIP of the PDFs, plus a spreadsheet laid out for Xero.",
-      ),
-      step(
-        "If you chair a show, the dep’s invoice arrives as an alert titled New invoice, and as an email with the PDF. ShowBuz does not mark it as paid. You pay them from your bank.",
-      ),
-      step(
-        "Deps opens on To Do, then Dep list, then New invoices. New is invoices you have not opened. Opened is the rest. Tap a row to open the PDF. Download on that page saves a ZIP for Xero bills.",
-      ),
-      step(
-        "On the dep’s card, Who is invoiced is Invoice chair holder or Invoice fixer. Invoice fixer needs the fixer’s details in Settings first. That invoice is emailed to the fixer. They do not get an in-app alert, and the confirm on the dep’s phone says “by email”. The dep still gets an email copy.",
+      headed(
+        "If invoices go to a fixer",
+        "On the dep’s card, change Who is invoiced from Invoice chair holder to Invoice fixer. You’ll need to add the fixer’s details in Settings first. Their invoice is emailed to the fixer only, with no in-app alert, and the dep still gets their own copy.",
       ),
     ],
   },
@@ -614,7 +613,65 @@ export function AppGuide() {
   );
 }
 
+type StepGroup = {
+  heading?: string;
+  start: number;
+  steps: Step[];
+};
+
+function groupSteps(steps: Step[]): StepGroup[] {
+  const groups: StepGroup[] = [];
+  for (const item of steps) {
+    const current = groups[groups.length - 1];
+    if (!current || item.heading) {
+      const start =
+        groups.reduce((count, group) => count + group.steps.length, 0) + 1;
+      groups.push({ heading: item.heading, start, steps: [item] });
+    } else {
+      current.steps.push(item);
+    }
+  }
+  return groups;
+}
+
+function StepsList({ steps, start }: { steps: Step[]; start: number }) {
+  return (
+    <ol className="steps" start={start > 1 ? start : undefined}>
+      {steps.map((item) => {
+        const shots = item.shots ?? [];
+        return (
+          <li key={item.text}>
+            <div
+              className={`app-guide-step${shots.length > 0 ? " has-shot" : ""}${shots.length > 1 ? " has-many" : ""}`}
+            >
+              <p>{item.text}</p>
+              {shots.length > 0 ? (
+                <div className="app-guide-shots">
+                  {shots.map((itemShot) => (
+                    <figure key={itemShot.src}>
+                      <PhoneFrame
+                        guide
+                        src={itemShot.src}
+                        alt={itemShot.alt}
+                        width={1206}
+                        height={2622}
+                      />
+                      <figcaption>{itemShot.caption}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function GuideBlock({ guide }: { guide: Guide }) {
+  const groups = groupSteps(guide.steps);
+  const hasHeadings = groups.some((group) => group.heading);
   return (
     <article
       id={guide.id}
@@ -623,36 +680,16 @@ function GuideBlock({ guide }: { guide: Guide }) {
       <div>
         <p className="where">{guide.where}</p>
         <h3>{guide.title}</h3>
-        <ol className="steps">
-          {guide.steps.map((item) => {
-            const shots = item.shots ?? [];
-            return (
-              <li key={item.text}>
-                <div
-                  className={`app-guide-step${shots.length > 0 ? " has-shot" : ""}${shots.length > 1 ? " has-many" : ""}`}
-                >
-                  <p>{item.text}</p>
-                  {shots.length > 0 ? (
-                    <div className="app-guide-shots">
-                      {shots.map((itemShot) => (
-                        <figure key={itemShot.src}>
-                          <PhoneFrame
-                            guide
-                            src={itemShot.src}
-                            alt={itemShot.alt}
-                            width={1206}
-                            height={2622}
-                          />
-                          <figcaption>{itemShot.caption}</figcaption>
-                        </figure>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+        {hasHeadings ? (
+          groups.map((group) => (
+            <div key={group.heading ?? "steps"} className="app-guide-steps">
+              {group.heading ? <h4>{group.heading}</h4> : null}
+              <StepsList steps={group.steps} start={group.start} />
+            </div>
+          ))
+        ) : (
+          <StepsList steps={guide.steps} start={1} />
+        )}
       </div>
       {guide.shot ? (
         <figure>

@@ -330,6 +330,17 @@ h3 {
   margin: 0 0 4px;
 }
 
+.app-guide h4 {
+  margin: 8px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.app-guide h3 + .app-guide-steps h4 {
+  margin-top: 14px;
+}
+
 .app-guide .where {
   margin: 0 0 2px;
   font-size: 13px;
