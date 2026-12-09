@@ -430,7 +430,7 @@ const guides: Guide[] = [
         "You can answer with no app. On WhatsApp, tap Available or Unavailable. Saying you are free is not a booking.",
       ),
       step(
-        "With the app, the ask is in Bookings, and you also get a phone alert. Current holds asks that are still open, and bookings waiting for you to accept. History is what is finished. Invoices is after you have played. How to send one is in Invoices.",
+        "With the app, the ask is in Bookings, and you also get a phone alert. Current holds asks that are still open, and bookings waiting for you to accept. History is what is finished. Go to Bookings-Invoices after you have covered a show to generate and send an invoice.",
       ),
       step(
         "After the chair confirms you, Current shows a green tick and a red ✕. Decline asks “Are you sure?” A sit-in uses the same buttons. On the day, Still OK and Can’t make it are on your cover.",

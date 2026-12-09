@@ -36,7 +36,7 @@ There are no pictures in this section yet.
 - Your Deps list: “Deps opens on To Do, then Dep list, then Payments.” → “Deps opens on To Do, then Dep list, then New invoices.”
 - Your Deps list: deleted the whole step “Payments is for finished covers that have been invoiced, until you mark them Paid.” and its picture `50-payments.webp`.
 - For deps, the small label above the title: “Requests” → “Bookings”.
-- For deps: “With the app, the ask is in Requests, and you also get a phone alert. Current holds asks that are still open, and bookings waiting for you to accept. History is what is finished. Invoices is after you have played. Tap the circle under “Invoiced?”.” → the same sentence, with Bookings instead of Requests, and the Invoiced circle replaced by “How to send one is in Invoices.” The picture `49-dep-invoices.webp` was removed from that step.
+- For deps: “With the app, the ask is in Requests, and you also get a phone alert. Current holds asks that are still open, and bookings waiting for you to accept. History is what is finished. Invoices is after you have played. Tap the circle under “Invoiced?”.” → the same sentence, with Bookings instead of Requests, and the last two sentences replaced by “Go to Bookings-Invoices after you have covered a show to generate and send an invoice.” The picture `49-dep-invoices.webp` was removed from that step.
 - For deps, picture caption alt: “Requests, on Current…” → “Bookings, on Current…”.
 - For deps: “the asks stay under Requests” → “the asks stay under Bookings”.
 - Messages and alerts: “The Requests tab shows a count…” → “The Bookings tab shows a count…”.
