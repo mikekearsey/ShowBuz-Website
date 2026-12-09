@@ -50,7 +50,7 @@ const chairFeatures: Feature[] = [
 
 const pricingFeature: Feature = {
   title: "Simple pricing.",
-  body: "Try ShowBuz free for 30 days, then pay a small monthly fee for your chair. Deps never pay.",
+  body: "Try ShowBuz free for 30 days, then pay a small monthly fee for your chair.",
 };
 
 export function ChairSection() {

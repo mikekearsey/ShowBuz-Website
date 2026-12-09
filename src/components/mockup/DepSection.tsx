@@ -41,9 +41,6 @@ export function DepSection() {
         <h2 className="max-w-3xl font-display text-3xl font-extrabold tracking-tight text-balance sm:text-4xl lg:text-5xl">
           All your bookings in one place. Never miss a show.
         </h2>
-        <p className="mt-phi-21 max-w-xl text-lg leading-relaxed text-pretty">
-          Free for deps, always. No catches.
-        </p>
         <FeatureList features={depFeatures} />
       </div>
     </section>

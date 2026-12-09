@@ -33,10 +33,11 @@ export function MockupHero() {
           <div className="mt-phi-34">
             <GetStartedActions />
           </div>
-          <p className="mt-phi-21 max-w-xl text-sm text-muted">
-            Free for deps, always.
-            {SHOW_PRICING ? " Chairs get 30 days free." : null}
-          </p>
+          {SHOW_PRICING ? (
+            <p className="mt-phi-21 max-w-xl text-sm text-muted">
+              Chairs get 30 days free.
+            </p>
+          ) : null}
         </div>
         <div className="relative mx-auto">
           <div className="stave pointer-events-none absolute inset-x-0 top-1/3 h-28 opacity-40" />

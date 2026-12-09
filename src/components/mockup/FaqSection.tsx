@@ -1,9 +1,5 @@
 const answers = [
   {
-    q: "Do deps have to pay?",
-    a: "No. ShowBuz is free for deps, always.",
-  },
-  {
     q: "My deps won't download another app.",
     a: "They don't need to. They can answer on WhatsApp, and you'll still see the curtain sorted in your diary.",
   },
