@@ -1,10 +1,5 @@
 import { FeatureList, type Feature } from "./MockupChrome";
-import {
-  invoicesShot,
-  requestsShot,
-  whatsappShot,
-  widgetShot,
-} from "./shots";
+import { requestsShot, whatsappShot, widgetShot } from "./shots";
 
 const depFeatures: Feature[] = [
   {
@@ -23,8 +18,7 @@ const depFeatures: Feature[] = [
   },
   {
     title: "Keep track of your invoices.",
-    body: "Past shows are listed for you, so you can tick off the ones you've invoiced.",
-    shot: invoicesShot,
+    body: "ShowBuz builds the invoice for you after each show. You check it and press Send.",
   },
   {
     title: "Home screen widget.",

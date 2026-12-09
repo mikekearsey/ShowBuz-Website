@@ -6,7 +6,7 @@ import { Header } from "@/components/Header";
 export const metadata: Metadata = {
   title: "How to use ShowBuz",
   description:
-    "How to use the ShowBuz iPhone app: bring in what you already have, book a dep, the 09:00 check, and the home screen widget.",
+    "How to use the ShowBuz iPhone app: bring in what you already have, book a dep, send an invoice, the 09:00 check, and the home screen widget.",
 };
 
 export default function GuidePage() {

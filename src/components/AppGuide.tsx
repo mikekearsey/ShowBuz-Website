@@ -67,7 +67,7 @@ const guides: Guide[] = [
         ),
       ),
       step(
-        "Along the bottom: Diary, Deps, Requests if you cover, Messages, and Settings.",
+        "Along the bottom: Diary, Deps if you chair, Bookings if you cover, Messages, and Settings.",
       ),
     ],
   },
@@ -244,7 +244,7 @@ const guides: Guide[] = [
         ),
       ),
       step(
-        "People with the app answer in Requests, and get a phone alert. The card says App. People without the app tap Available or Unavailable on WhatsApp. If they have neither, the card says No app or WhatsApp. If you already agreed in person, the day page has Confirm manually. The morning check is in The 09:00 check.",
+        "People with the app answer in Bookings, and get a phone alert. The card says App. People without the app tap Available or Unavailable on WhatsApp. If they have neither, the card says No app or WhatsApp. If you already agreed in person, the day page has Confirm manually. The morning check is in The 09:00 check.",
       ),
     ],
   },
@@ -392,7 +392,7 @@ const guides: Guide[] = [
     where: "Deps",
     title: "Your Deps list",
     steps: [
-      step("Deps opens on To Do, then Dep list, then Payments."),
+      step("Deps opens on To Do, then Dep list, then New invoices."),
       step(
         "To Do is what is waiting on you: holds, clashes, and days off that still need a cover. If there is nothing, it says Nothing to do. A held curtain shows how long it has lasted, such as “held 3 days”.",
         shot(
@@ -419,37 +419,24 @@ const guides: Guide[] = [
           "Add someone from your contacts.",
         ),
       ),
-      step(
-        "Payments is for finished covers that have been invoiced, until you mark them Paid.",
-        shot(
-          "50-payments.webp",
-          "Chair Payments for Chloe. Paid circles are empty. Rows say Invoiced 5 Nov or Not invoiced yet. No amounts and no bank details.",
-          "Payments. Empty circles under Paid.",
-        ),
-      ),
     ],
   },
   {
     id: "for-deps",
-    where: "Requests",
+    where: "Bookings",
     title: "For deps",
     steps: [
       step(
         "You can answer with no app. On WhatsApp, tap Available or Unavailable. Saying you are free is not a booking.",
       ),
       step(
-        "With the app, the ask is in Requests, and you also get a phone alert. Current holds asks that are still open, and bookings waiting for you to accept. History is what is finished. Invoices is after you have played. Tap the circle under “Invoiced?”.",
-        shot(
-          "49-dep-invoices.webp",
-          "Invoices. Circles under Invoiced. One row says Invoiced 5 Nov, one says Paid 5 Nov, and two are still open. No amounts.",
-          "Invoices. Tap the circle under Invoiced.",
-        ),
+        "With the app, the ask is in Bookings, and you also get a phone alert. Current holds asks that are still open, and bookings waiting for you to accept. History is what is finished. Go to Bookings-Invoices after you have covered a show to generate and send an invoice.",
       ),
       step(
         "After the chair confirms you, Current shows a green tick and a red ✕. Decline asks “Are you sure?” A sit-in uses the same buttons. On the day, Still OK and Can’t make it are on your cover.",
         shot(
           "45-dep-current.webp",
-          "Requests, on Current. Each row has a green tick and a red cross, with no words on the buttons.",
+          "Bookings, on Current. Each row has a green tick and a red cross, with no words on the buttons.",
           "A green tick, and a red ✕.",
         ),
         shot(
@@ -459,12 +446,52 @@ const guides: Guide[] = [
         ),
       ),
       step(
-        "If you only cover, the Diary tab is your covers. If you also chair a show, Diary is the show you run, and the asks stay under Requests.",
+        "If you only cover, the Diary tab is your covers. If you also chair a show, Diary is the show you run, and the asks stay under Bookings.",
         shot(
           "48-dep-diary.webp",
           "The covers diary. Thursday 19 November at 19:30 says Covering the chair, with a green tick on High Tides, and 1 cover ask waiting.",
           "Your covers diary, when you only cover.",
         ),
+      ),
+    ],
+  },
+  {
+    id: "invoices",
+    where: "Bookings",
+    title: "Invoices",
+    steps: [
+      step(
+        "If you are a dep, invoices stay off until you turn them on. Open Settings, then Invoice details, and turn on “Create invoices for me”.",
+      ),
+      step(
+        "Payment Details is the name and the bank on the invoice. Choose Individual or Company. A company adds Company Name, Address, and Company reg. An individual can add a UTR. Everyone adds Bank Name, Account name, Sort Code, and Account No. Turn on VAT Registered, and fill in VAT no., if you charge VAT.",
+      ),
+      step(
+        "Still on Invoice details: Prefix, Next number, and Digits make the invoice number. Next number starts at 1, and Digits at 4. Pay within is how many days you ask to be paid, and it starts at 14. Tap Save.",
+      ),
+      step(
+        "Play the show. When that cover is finished and confirmed, open Bookings, then Invoices. Shows are listed A to Z, with the chair’s name underneath. The same show is listed twice when two people chair it. A green name and a number are curtains not yet on an invoice you have sent. A show with nothing to invoice stays the normal colour, and a tap does nothing.",
+      ),
+      step(
+        "Tap a green show. The curtains are listed, oldest first, then Generate Invoice. A red Close on that row folds the list back up, and does not make an invoice. Review & send shows the number, the lines, and the total. The fee is the show fee. A Sunday or a bank holiday is twice that fee, and the line says Sunday (2×) or Bank holiday (2×). An onstage fee and a costume fee stay as their own lines, and they are not doubled. If you are VAT registered, 20% VAT is added. If you are not, there is no VAT.",
+      ),
+      step(
+        "The + is Add a line. Use it for an extra, such as travel or accommodation. Type a description and an amount, then Add. The blue Send asks “Send PDF to” that person “by app & email”. Send sends the PDF. The chair gets an alert titled New invoice, and an email with the PDF. You get an email copy. Its subject starts “Your copy of invoice”, then the number. Their subject is your full name, then Invoice and the number, then the show.",
+      ),
+      step(
+        "The red Close asks “Discard this invoice?”. Discard throws it away, and those curtains go back on the list. Extra lines you typed are lost. Cancel keeps the invoice open. Cancel on the send question does the same: the invoice stays.",
+      ),
+      step(
+        "Past invoices is at the bottom of Invoices. Each sent invoice shows its number. Open it, then Open PDF. Issue a credit starts a credit note. Approve & send sends that note. Download saves a ZIP of the PDFs, plus a spreadsheet laid out for Xero.",
+      ),
+      step(
+        "If you chair a show, the dep’s invoice arrives as an alert titled New invoice, and as an email with the PDF. ShowBuz does not mark it as paid. You pay them from your bank.",
+      ),
+      step(
+        "Deps opens on To Do, then Dep list, then New invoices. New is invoices you have not opened. Opened is the rest. Tap a row to open the PDF. Download on that page saves a ZIP for Xero bills.",
+      ),
+      step(
+        "On the dep’s card, Who is invoiced is Invoice chair holder or Invoice fixer. Invoice fixer needs the fixer’s details in Settings first. That invoice is emailed to the fixer. They do not get an in-app alert, and the confirm on the dep’s phone says “by email”. The dep still gets an email copy.",
       ),
     ],
   },
@@ -512,7 +539,7 @@ const guides: Guide[] = [
         "The bell is for alerts you have not opened. A dep’s reply appears in Messages, not on the bell.",
       ),
       step(
-        "The Requests tab shows a count of asks still open, including a booking waiting for them to accept.",
+        "The Bookings tab shows a count of asks still open, including a booking waiting for them to accept.",
       ),
     ],
   },

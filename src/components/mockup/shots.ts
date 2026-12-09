@@ -66,13 +66,7 @@ export const clashShot: Shot = {
 export const requestsShot: Shot = {
   ...guide,
   src: "/guide/45-dep-current.webp",
-  alt: "Requests. A booking to accept for High Tides on 18 November at 19:30, and an availability request for Friday 6 November at 19:30.",
-};
-
-export const invoicesShot: Shot = {
-  ...guide,
-  src: "/guide/49-dep-invoices.webp",
-  alt: "Invoices for High Tides. Circles under Invoiced. One row says Invoiced 5 Nov and one says Paid 5 Nov.",
+  alt: "Bookings. A booking to accept for High Tides on 18 November at 19:30, and an availability request for Friday 6 November at 19:30.",
 };
 
 export const widgetShot: Shot = {
