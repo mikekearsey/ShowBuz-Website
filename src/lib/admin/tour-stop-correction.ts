@@ -160,3 +160,70 @@ export function formatStopActionLine(action: {
   }
   return `Waiting to remove ${from}`;
 }
+
+const WEEK_LABEL_MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+] as const;
+
+function calendarDay(value: string): { day: number; month: number; year: number } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return { day, month, year };
+}
+
+/** "13–22 Aug 2026" from two calendar days. No weekday, no clock. */
+export function spokenWeekRange(start: string, end: string): string {
+  const first = calendarDay(start);
+  const last = calendarDay(end);
+  if (!first) return "";
+  const firstMonth = WEEK_LABEL_MONTHS[first.month - 1];
+  if (
+    !last ||
+    (first.year === last.year && first.month === last.month && first.day === last.day)
+  ) {
+    return `${first.day} ${firstMonth} ${first.year}`;
+  }
+  const lastMonth = WEEK_LABEL_MONTHS[last.month - 1];
+  if (first.year === last.year && first.month === last.month) {
+    return `${first.day}–${last.day} ${firstMonth} ${first.year}`;
+  }
+  if (first.year === last.year) {
+    return `${first.day} ${firstMonth}–${last.day} ${lastMonth} ${first.year}`;
+  }
+  return `${first.day} ${firstMonth} ${first.year}–${last.day} ${lastMonth} ${last.year}`;
+}
+
+/** Theatre plus week, without the word Edit. Town is added when the name omits it. */
+export function editWeekPlaceAndRange(input: {
+  venueName: string;
+  city: string;
+  startDate: string;
+  endDate: string;
+}): string {
+  const venue = input.venueName.trim();
+  const city = input.city.trim();
+  let place = venue || city || "this week";
+  if (venue && city && !venue.toLowerCase().includes(city.toLowerCase())) {
+    place = `${venue}, ${city}`;
+  }
+  const range = spokenWeekRange(input.startDate, input.endDate);
+  return range ? `${place} ${range}` : place;
+}
+
+/**
+ * Accessible name for the week Edit button.
+ * "Edit Sunderland Empire 13–22 Aug 2026".
+ */
+export function editWeekButtonLabel(input: {
+  venueName: string;
+  city: string;
+  startDate: string;
+  endDate: string;
+}): string {
+  return `Edit ${editWeekPlaceAndRange(input)}`;
+}
