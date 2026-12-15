@@ -42,6 +42,10 @@ const chairFeatures: Feature[] = [
     shot: morningShot,
   },
   {
+    title: "See how the year is going.",
+    body: "Stats, under Deps, shows what you played, what a dep covered, sick days, holiday, and whether you are inside the deputy limit.",
+  },
+  {
     title: "Works with the calendar you already use.",
     body: "Every show and every cover appears in Apple or Google Calendar. If something clashes, ShowBuz tells you.",
     shot: clashShot,

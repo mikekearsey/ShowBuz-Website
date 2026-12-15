@@ -343,6 +343,12 @@ const guides: Guide[] = [
         ),
       ),
       step(
+        "On that card, Holiday is the plane at the top, beside the red ✕. Tap it and the card says “as holiday”. A holiday day shows a plane in the corner.",
+      ),
+      step(
+        "On today’s day page, a red case sits by the curtain time. It is Off sick. Tap it. The card is titled Off sick, and it asks “Mark tonight off?”. Tap Off sick. The case stays on that time.",
+      ),
+      step(
         "While it waits, the date is amber. When it is approved, the date is green, and the day page can show Confirmed off.",
         shot(
           "37-day-off-waiting.webp",
@@ -397,7 +403,9 @@ const guides: Guide[] = [
     where: "Deps",
     title: "Your Deps list",
     steps: [
-      step("Deps opens on To Do, then Dep list, then New invoices."),
+      step(
+        "Deps opens on To Do, then Dep list. If you chair, Stats is there too.",
+      ),
       step(
         "To Do is what is waiting on you: holds, clashes, and days off that still need a cover. If there is nothing, it says Nothing to do. A held curtain shows how long it has lasted, such as “held 3 days”.",
         shot(
@@ -435,10 +443,10 @@ const guides: Guide[] = [
         "You can answer with no app. On WhatsApp, tap Available or Unavailable. Saying you are free is not a booking.",
       ),
       step(
-        "With the app, the ask is in Bookings, and you also get a phone alert. Current holds asks that are still open, and bookings waiting for you to accept. History is what is finished. Go to Bookings-Invoices after you have covered a show to generate and send an invoice.",
+        "With the app, the ask is in Bookings, and you also get a phone alert. The tab is Requests. That holds asks that are still open, and bookings waiting for you to accept. Bookings to accept is the heading when a booking is waiting. Request history, on that same page, is what is finished. After you have covered a show, open Bookings, then Invoices.",
       ),
       step(
-        "After the chair confirms you, Current shows a green tick and a red ✕. Decline asks “Are you sure?” A sit-in uses the same buttons. On the day, Still OK and Can’t make it are on your cover.",
+        "After the chair confirms you, Requests shows a green tick and a red ✕. Decline asks “Are you sure?” A sit-in uses the same buttons. On the day, Still OK and Can’t make it are on your cover.",
         shot(
           "45-dep-current.webp",
           "Bookings, on Current. Each row has a green tick and a red cross, with no words on the buttons.",
@@ -467,30 +475,70 @@ const guides: Guide[] = [
     steps: [
       headed(
         "If you’re a dep",
-        "Invoices are off until you turn them on. Go to Settings, then Invoice details, and switch on “Create invoices for me”. Fill in your payment details, choosing Individual or Company, and add your VAT number if you charge VAT. You can also set how your invoice numbers look and how many days you give people to pay. The defaults work for most people. Tap Save when you’re done.",
+        "Invoices are off until you turn them on. Go to Settings, then Payment & Invoicing. Switch on “Create invoices for me”. That starts from your next curtain. Curtains already finished are not included.",
       ),
       step(
-        "Once a cover is finished and confirmed, go to Bookings, then Invoices. Any show with covers not yet invoiced is green, with a count. Tap it, then tap Generate Invoice to see a summary of the lines and total. Sundays and bank holidays are charged at double the show fee, while onstage and costume fees are never doubled. If you’re VAT registered, 20% VAT is added.",
+        "Payment Details is on that page. Tick VAT Registered if you charge VAT, and fill in VAT no. Choose Individual or Company. Individual asks for a UTR. Company asks for Company Name, Company reg., and Address. Then add Account name, Sort Code, and Account No. This card saves when you leave the page.",
       ),
       step(
-        "Use the + to add anything extra, like travel or accommodation. When you’re happy, tap Send. The chair gets the PDF by email and an in-app alert, and you get a copy.",
+        "Invoice details is the next card. Set Prefix, Next number, Digits, and Pay within, in days. Next invoice number shows what the next one will be called. The defaults work for most people. Tap Save.",
       ),
       step(
-        "If you’d rather start again, Close then Discard throws the invoice away and puts those covers back on the list. Any extra lines you added are lost.",
+        "Once a cover is finished and confirmed, go to Bookings, then Invoices. A show still to invoice has a green name, and a count. Tap it. Outstanding lists those curtains. Tap Generate invoice. A Sunday says Sunday (2×). A bank holiday says Bank holiday (2×). That is double the show fee. Onstage and costume fees are not doubled. If you’re VAT registered, 20% VAT is added, on the line VAT.",
       ),
       step(
-        "Past invoices are at the bottom of the Invoices page. Open one to view the PDF or issue a credit note, which you then Approve & send. Download saves all the PDFs as a ZIP, along with a spreadsheet ready for Xero.",
+        "The page is titled Review & Send. You see each line, then Total. If there is VAT, Subtotal and VAT come first. Addressed to is who it goes to. A blank line sits under Subject, then Note. Tap the note to change the email. Tap Done when you finish. Reset to default puts the standard letter back. Tap add line for something extra, such as travel. The card is titled Add a line. Fill in Description and Amount (£), then tap Add.",
+      ),
+      step(
+        "Nothing is sent from Review & Send. The words above the plane say Preview before sending. Tap the plane to see the PDF. The words then say Send. Tap the plane again. ShowBuz sends the email. It is from your name, written as “{Name} via ShowBuz”. The screen says Invoice sent to, then the address. The person being invoiced gets the PDF. You get a copy. The attachment is named with the invoice number.",
+      ),
+      step(
+        "Go back before you send, and that invoice is thrown away. There is no extra question. Those covers return to Outstanding. Extra lines are lost. A red ✕ on one curtain asks “Are you sure?”. Confirm takes that curtain off. Cancel leaves it.",
+      ),
+      step(
+        "Invoice history is on the same page. Each row shows the date, the invoice number, and the amount. The eye opens the PDF. The download arrow saves it as Invoice, then the number. A gold CN means a credit note is on that invoice. Tap the credit icon. It asks “Issue full credit note for” the total. Tap Confirm. The credit note opens on Review & Send. Its number is your prefix, then CN, then the digits. Preview and send it the same way. The screen says Credit note sent to, then the address. One invoice can have one full credit note.",
+      ),
+      step(
+        "A sent invoice can also show Open PDF and Issue a credit. Resend email is there if an email did not go. To take several invoices away, stay in Payment & Invoicing. The card is Export Invoice Data. Choose Format: CSV, PDF, or Xero. Choose Destination: Local or Email. Set Start and Finish. Local says Save export, then Saved to Files. Email says Email export. ShowBuz sends it. An alert titled Export says Email sent to, then your address. Xero is ready to import, and includes the PDFs. The file name starts ShowBuz Invoice Data, then the dates.",
       ),
       headed(
         "If you chair a show",
-        "Dep invoices arrive as a New invoice alert and an email with the PDF attached. ShowBuz doesn’t mark invoices as paid, so you’ll need to pay the dep from your own bank.",
+        "The invoice arrives by email, with the PDF attached. The From name is the dep’s name, then “via ShowBuz”. ShowBuz does not mark it as paid. You pay the dep from your own bank.",
       ),
       step(
-        "To see them all in one place, go to Deps, then To Do, then Dep list, then New invoices. New means you haven’t opened them yet, and Opened is everything else. Tap a row to open the PDF, or use Download for a ZIP you can import into Xero as bills.",
+        "The fees are on your show. Open Settings, tap the show, then Invoicing. It says “Deps see this when they invoice you.” Set Fee per show, Onstage fee, and Costume fee. Tap the i beside Fee per show. It says Sundays and bank holidays pay 2× the fee per show. Onstage and costume fees are not doubled. Invoice to, Email, and Address are who it is made out to. Below that, tap For VAT-registered deps to set different fees and details for deps who charge VAT. Leave it shut if they are the same.",
+      ),
+      step(
+        "To keep a file of what deps have sent, go to Settings, then Payment & Invoicing. If you only chair, the card is Export Show Data. If you also cover, it is Export Data. Tap Data Type. Until you choose, the pill says Data Type. Depped Dates is every curtain a dep covered, with their name and the invoice number. Dep Invoices is every invoice and credit note sent to you. My Invoices is there when you also send your own. Depped Dates is CSV or PDF. The others can also be Xero. For Dep Invoices, Xero is ready to import into Xero as bills, and includes the PDFs. Choose Local or Email, then Start and Finish. Save export saves to Files. Email export is sent by ShowBuz, and says Email sent to, then your address. A Depped Dates file is the show name, then data, then the dates.",
       ),
       headed(
         "If invoices go to a fixer",
-        "On the dep’s card, change Who is invoiced from Invoice chair holder to Invoice fixer. You’ll need to add the fixer’s details in Settings first. Their invoice is emailed to the fixer only, with no in-app alert, and the dep still gets their own copy.",
+        "On the dep’s card, under Who is invoiced, choose Invoice fixer instead of Invoice chair holder. If Fixer and Fixer email are not filled in yet, the card says “Add the fixer's details in Settings first.” Open Settings, tap the show, and fill those in. The invoice is emailed to the fixer. The dep still gets their own copy. It is from the dep’s name, then “via ShowBuz”.",
+      ),
+    ],
+  },
+  {
+    id: "stats",
+    where: "Deps",
+    title: "Stats",
+    steps: [
+      step(
+        "If you chair, Deps has To Do, Dep list, and Stats. Tap Stats. It is for the show you have open.",
+      ),
+      step(
+        "The first time, it asks “When did you start on this show?” The last 26 weeks, and your holiday year, are counted from this date. Set Start date. Deputy limit shows a percent. It starts at 40%. Holiday year starts on my anniversary stays on unless you pick a Month and a Day. Tap Save start date.",
+      ),
+      step(
+        "Performances to date is the last 26 weeks. If you started more recently, it is the time since then. Played is nights you played. Deputy is nights a dep covered. Sick and Holiday are the nights you marked that way. Reason not set appears when a day off has no sick or holiday mark. The page says that is not a deputy.",
+      ),
+      step(
+        "The colour bar says Within limit, Approaching limit, or Over limit. Actual attendance is the share you played. Deputy is the share a dep covered. Most deputies allowed is the most covers that still keep you inside the limit. Left under the limit is how many of those are left. A sick night or a holiday night is not counted as a deputy.",
+      ),
+      step(
+        "Holiday, under that, is your holiday year, not the 26 weeks. The chart is Taken, Booked, and Remaining. Then the year’s dates, Entitlement, Accrued, Taken, Booked, and Remaining. Entitlement is the days for the year. Accrued is what you have earned so far. Taken has already passed. Booked is still to come. Remaining is what is left.",
+      ),
+      step(
+        "Agreement settings is closed until you open it. You can change Start date, the deputy limit, and the holiday year. Tap Save settings.",
       ),
     ],
   },
