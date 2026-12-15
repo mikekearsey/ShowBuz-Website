@@ -18,7 +18,7 @@ const depFeatures: Feature[] = [
   },
   {
     title: "Keep track of your invoices.",
-    body: "ShowBuz builds the invoice for you after each show. You check it and press Send.",
+    body: "ShowBuz builds the invoice after each show. You check it, preview the PDF, then tap Send.",
   },
   {
     title: "Home screen widget.",
