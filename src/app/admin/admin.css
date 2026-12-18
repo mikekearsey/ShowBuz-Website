@@ -2448,3 +2448,45 @@ button.admin-curtain-time:focus-visible {
     grid-auto-flow: row;
   }
 }
+
+.admin-info {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 8px;
+}
+
+.admin-info-button {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--ink-soft, #5c6570);
+  font-size: 15px;
+  font-weight: 600;
+  font-style: italic;
+  line-height: 44px;
+  cursor: pointer;
+}
+
+.admin-info-pop {
+  position: absolute;
+  z-index: 5;
+  top: 44px;
+  left: 0;
+  width: 280px;
+  max-width: 70vw;
+  padding: 13px;
+  border-radius: 13px;
+  background: var(--card, #fff);
+  color: var(--ink, #1c1c1c);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+}

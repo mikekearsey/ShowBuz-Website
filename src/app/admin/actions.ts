@@ -62,6 +62,7 @@ import { createAdminSupabaseServerClient } from "@/lib/admin/supabase/server";
 import {
   addTourStop,
   changeTourStopDates,
+  checkTourStop,
   changeTourStopVenue,
   fetchTourStopAttachmentCounts,
   removeTourStop,
@@ -334,7 +335,36 @@ export async function addCurtainAction(formData: FormData): Promise<string> {
   } catch {
     return showPagePath(productionId, { error: "curtain" }, keep);
   }
+  if (isUuid(venueRunId)) {
+    try {
+      await checkTourStop({
+        runId: venueRunId,
+        setBy: email || "admin-site",
+        date,
+      });
+    } catch {
+      /* The curtain is saved. Checked can still be pressed on Tour times. */
+    }
+  }
   return showPagePath(productionId, { ok: "add" }, keep);
+}
+
+export async function checkTourStopAction(formData: FormData): Promise<void> {
+  const { email } = await requireAdminAccess();
+  const runId = String(formData.get("runId") ?? "").trim();
+  const date = String(formData.get("date") ?? "").trim();
+  if (!isUuid(runId)) redirect("/admin/tour-times?error=check");
+  try {
+    await checkTourStop({
+      runId,
+      setBy: email || "admin-site",
+      date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
+    });
+  } catch {
+    redirect("/admin/tour-times?error=check");
+  }
+  revalidatePath("/admin/tour-times");
+  redirect("/admin/tour-times?ok=checked");
 }
 
 export async function deleteCurtainAction(formData: FormData): Promise<string> {
