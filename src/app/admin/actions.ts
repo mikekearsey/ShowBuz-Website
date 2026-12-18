@@ -61,6 +61,7 @@ import { adminCookieName, isAllowedAdminEmail } from "@/lib/admin/session";
 import { createAdminSupabaseServerClient } from "@/lib/admin/supabase/server";
 import {
   addTourStop,
+  changeTourStopDates,
   changeTourStopVenue,
   fetchTourStopAttachmentCounts,
   removeTourStop,
@@ -72,6 +73,7 @@ import {
 import {
   CURTAIN_SAVE_NEEDS_ONE,
   addWeekDateError,
+  stopDateChangeError,
   previewFromRpc,
   type TourStopAttachmentPreview,
 } from "@/lib/admin/tour-stop-correction";
@@ -835,6 +837,38 @@ export async function changeTourStopVenueAction(input: {
     const result = await changeTourStopVenue({
       runId: input.runId,
       venueId: input.venueId,
+      setBy: email,
+    });
+    revalidateTourStopPages(input.productionId);
+    return { ok: true, draft: result.draft === true };
+  } catch (error) {
+    if (isNextRedirectError(error)) throw error;
+    return { ok: false, error: tourTimesActionError(error) };
+  }
+}
+
+export async function changeTourStopDatesAction(input: {
+  runId: string;
+  startDate: string;
+  endDate: string;
+  productionId?: string;
+  otherStops?: { startDate: string; endDate: string }[];
+}): Promise<{ ok: true; draft: boolean } | { ok: false; error: string }> {
+  try {
+    const { email } = await requireAdminAccess();
+    if (!isUuid(input.runId)) {
+      return { ok: false, error: "That stop could not be found." };
+    }
+    const dateError = stopDateChangeError(
+      input.startDate,
+      input.endDate,
+      input.otherStops ?? [],
+    );
+    if (dateError) return { ok: false, error: dateError };
+    const result = await changeTourStopDates({
+      runId: input.runId,
+      startDate: input.startDate.trim(),
+      endDate: input.endDate.trim(),
       setBy: email,
     });
     revalidateTourStopPages(input.productionId);

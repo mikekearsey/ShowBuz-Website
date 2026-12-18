@@ -5,12 +5,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { saveTourStopTimesAction } from "@/app/admin/actions";
 import { TourStopCorrection } from "@/components/admin/TourStopCorrection";
-import { curtainSaveNeedsOneError, type VenueChoice } from "@/lib/admin/tour-stop-correction";
+import {
+  curtainSaveNeedsOneError,
+  type StopDateWindow,
+  type VenueChoice,
+} from "@/lib/admin/tour-stop-correction";
 import {
   eachRunDay,
   formatCurtainPreview,
-  formatRunDayLabel,
-  formatStopDateRange,
+  formatRunDayWithYear,
+  formatStopDateRangeWithYear,
   formatStopTimeZoneLabel,
   isMatineeTime,
   type TourCurtainStamp,
@@ -39,7 +43,7 @@ function stampKey(stamp: TourCurtainStamp): string {
 
 /** "Tue 17 Nov 20:00" */
 function stampLabel(stamp: TourCurtainStamp): string {
-  return `${formatRunDayLabel(stamp.date)} ${stamp.time}`;
+  return `${formatRunDayWithYear(stamp.date)} ${stamp.time}`;
 }
 
 /** Days holding more curtains than the two boxes can show: date → how many. */
@@ -95,6 +99,32 @@ function buildInitialDays(source: BoxSource): DayDraft[] {
   });
 }
 
+/**
+ * Redraw the times table for a new date range.
+ * Same number of days: the typed times stay in order on the new dates.
+ * A longer or shorter week keeps a day that did not move and leaves a new day empty.
+ */
+function daysForRange(
+  start: string,
+  end: string,
+  previous: DayDraft[],
+  nights: TourCurtainStamp[],
+): DayDraft[] {
+  const dates = eachRunDay(start, end);
+  if (dates.length === 0) return previous;
+  const sameLength = previous.length === dates.length;
+  return dates.map((date, index) => {
+    const exact = previous.find((day) => day.date === date);
+    if (exact) return { ...exact };
+    if (sameLength) {
+      const shifted = previous[index];
+      if (shifted) return { ...shifted, date };
+    }
+    const { time1, time2 } = assignBoxes(timesForDay(nights, date));
+    return { date, time1, time2, noShow: false };
+  });
+}
+
 /** Muted row note when both filled boxes fall on the same side of 17:00. */
 function sameSlotNote(time1: string, time2: string): string | null {
   const a = normalizeTime(time1);
@@ -127,15 +157,15 @@ function collectStamps(days: DayDraft[]): {
     const a = normalizeTime(day.time1);
     const b = normalizeTime(day.time2);
     if (day.time1.trim() && !a) {
-      return { stamps: [], error: `Invalid time on ${formatRunDayLabel(day.date)}.` };
+      return { stamps: [], error: `Invalid time on ${formatRunDayWithYear(day.date)}.` };
     }
     if (day.time2.trim() && !b) {
-      return { stamps: [], error: `Invalid time on ${formatRunDayLabel(day.date)}.` };
+      return { stamps: [], error: `Invalid time on ${formatRunDayWithYear(day.date)}.` };
     }
     if (a && b && a === b) {
       return {
         stamps: [],
-        error: `Two identical times on ${formatRunDayLabel(day.date)}.`,
+        error: `Two identical times on ${formatRunDayWithYear(day.date)}.`,
       };
     }
     if (a) stamps.push({ date: day.date, time: a });
@@ -154,7 +184,7 @@ const DEFAULT_TIME2 = "19:30";
 /** "19:30 on Tue 17 Nov · 14:30 on Wed 18 Nov" from draft waiting stamps. */
 function formatWaitingDraftTimesLine(stamps: TourCurtainStamp[]): string {
   return stamps
-    .map((stamp) => `${stamp.time} on ${formatRunDayLabel(stamp.date)}`)
+    .map((stamp) => `${stamp.time} on ${formatRunDayWithYear(stamp.date)}`)
     .join(" · ");
 }
 
@@ -165,10 +195,13 @@ export function TourTimesStopCard({
   waitingDraftTimes,
   draftBoxSource,
   venues = [],
+  otherStops = [],
 }: {
   stop: TourTimesNeedStop;
   /** Theatres from the venue list, for "Wrong theatre: change venue." */
   venues?: VenueChoice[];
+  /** Other stops on this tour, so a date change can refuse an overlap. */
+  otherStops?: readonly StopDateWindow[];
   /**
    * Show page only: the YYYY-MM its calendar is showing. After a save the page
    * stays on this stop, and on this month unless only another month's days changed.
@@ -202,13 +235,24 @@ export function TourTimesStopCard({
     [draftBoxSource, stop.startDate, stop.endDate, stop.nights],
   );
   const [days, setDays] = useState<DayDraft[]>(() => buildInitialDays(boxSource));
+  const [draftRange, setDraftRange] = useState<{ start: string; end: string } | null>(null);
+  const viewStart = draftRange?.start ?? boxSource.startDate;
+  const viewEnd = draftRange?.end ?? boxSource.endDate;
   // The server sent different curtains for this stop (a save, or Remove / Restore
   // on the calendar underneath): show those, never stale boxes that Save would write back.
+  // A date draft redraws the same times on the new days without waiting for a save.
   const dataKey = useMemo(() => boxSourceKey(boxSource), [boxSource]);
-  const [loadedKey, setLoadedKey] = useState(dataKey);
-  if (loadedKey !== dataKey) {
-    setLoadedKey(dataKey);
-    setDays(buildInitialDays(boxSource));
+  const rangeKey = `${dataKey}|${viewStart}|${viewEnd}`;
+  const [loadedKey, setLoadedKey] = useState(rangeKey);
+  if (loadedKey !== rangeKey) {
+    const serverChanged = !loadedKey.startsWith(`${dataKey}|`);
+    setLoadedKey(rangeKey);
+    if (serverChanged) setDraftRange(null);
+    setDays((current) =>
+      serverChanged
+        ? buildInitialDays(boxSource)
+        : daysForRange(viewStart, viewEnd, current, boxSource.nights),
+    );
   }
   const overfull = useMemo(
     () => overfullDays(boxSource.nights),
@@ -220,7 +264,7 @@ export function TourTimesStopCard({
     const others = overfull.size - 1;
     const also =
       others > 0 ? ` (and ${others} more ${others === 1 ? "day" : "days"})` : "";
-    return `Save is off for this stop: ${formatRunDayLabel(first)} has ${overfull.get(first)} curtains${also}. The boxes hold two a day, so saving here would drop one.`;
+    return `Save is off for this stop: ${formatRunDayWithYear(first)} has ${overfull.get(first)} curtains${also}. The boxes hold two a day, so saving here would drop one.`;
   }, [overfull]);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -281,7 +325,7 @@ export function TourTimesStopCard({
   }
 
   function reset() {
-    setDays(buildInitialDays(boxSource));
+    setDays(buildInitialDays({ ...boxSource, startDate: viewStart, endDate: viewEnd }));
     setHint1(DEFAULT_TIME1);
     setHint2(DEFAULT_TIME2);
     setError(null);
@@ -386,7 +430,7 @@ export function TourTimesStopCard({
           <p className="admin-tour-times-meta">
             {venueLine}
             {venueLine ? " · " : ""}
-            {formatStopDateRange(stop.startDate, stop.endDate)}
+            {formatStopDateRangeWithYear(viewStart, viewEnd)}
           </p>
           {stop.reason ? <p className="admin-reason">{stop.reason}</p> : null}
           {zoneLabel ? (
@@ -423,12 +467,12 @@ export function TourTimesStopCard({
           return (
             <li key={day.date}>
               <div className="admin-tour-times-day">
-                <span className="admin-tour-times-day-label">{formatRunDayLabel(day.date)}</span>
+                <span className="admin-tour-times-day-label">{formatRunDayWithYear(day.date)}</span>
                 <input
                   type="text"
                   inputMode="numeric"
                   placeholder={hint1}
-                  aria-label={`${formatRunDayLabel(day.date)} matinee`}
+                  aria-label={`${formatRunDayWithYear(day.date)} matinee`}
                   data-time-col="1"
                   className="admin-tour-times-time"
                   value={day.time1}
@@ -440,7 +484,7 @@ export function TourTimesStopCard({
                   type="text"
                   inputMode="numeric"
                   placeholder={hint2}
-                  aria-label={`${formatRunDayLabel(day.date)} evening`}
+                  aria-label={`${formatRunDayWithYear(day.date)} evening`}
                   data-time-col="2"
                   className="admin-tour-times-time"
                   value={day.time2}
@@ -539,6 +583,8 @@ export function TourTimesStopCard({
         startDate={stop.startDate}
         endDate={stop.endDate}
         venues={venues}
+        otherStops={otherStops}
+        onDraftDates={(startDate, endDate) => setDraftRange({ start: startDate, end: endDate })}
       />
     </article>
   );

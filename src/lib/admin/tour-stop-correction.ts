@@ -7,6 +7,7 @@ export const CURTAIN_SAVE_NEEDS_ONE = "Add at least one curtain time.";
 
 export const ADD_WEEK_DATES_REQUIRED = "Enter a start date and an end date.";
 export const ADD_WEEK_END_BEFORE_START = "The end date has to be on or after the start date.";
+export const STOP_DATES_OVERLAP = "Those dates overlap another stop on this tour.";
 
 export const ADMIN_REMOVED_REVIEW_REASON = "admin_removed";
 
@@ -43,6 +44,24 @@ export function addWeekDateError(start: string, end: string): string | null {
   }
   if (endDate < startDate) return ADD_WEEK_END_BEFORE_START;
   return null;
+}
+
+export type StopDateWindow = { startDate: string; endDate: string };
+
+/** Changing a stop's dates: both dates, end not before start, no overlap. */
+export function stopDateChangeError(
+  start: string,
+  end: string,
+  others: readonly StopDateWindow[] = [],
+): string | null {
+  const basic = addWeekDateError(start, end);
+  if (basic) return basic;
+  const startDate = start.trim();
+  const endDate = end.trim();
+  const hits = others.some(
+    (other) => other.startDate <= endDate && other.endDate >= startDate,
+  );
+  return hits ? STOP_DATES_OVERLAP : null;
 }
 
 /** duplicate_of and admin_removed stay stored and stay off the live lists. */

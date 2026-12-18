@@ -39,6 +39,7 @@ import {
 } from "@/lib/admin/coverage";
 import { formatStopCoverage } from "@/lib/admin/labels";
 import type { VenueChoice } from "@/lib/admin/tour-stop-correction";
+import { formatStopDateRangeWithYear } from "@/lib/admin/tour-times";
 import {
   formatAdminDate,
   formatAdminDateTime,
@@ -506,6 +507,9 @@ export default async function AdminShowPage({
         key={editorStop.runId}
         stop={editorStop}
         venues={venueChoices}
+        otherStops={[...venueRuns, ...removedVenueRuns]
+          .filter((run) => run.id !== editorStop.runId && run.review_reason !== "duplicate_of")
+          .map((run) => ({ startDate: run.start_date, endDate: run.end_date }))}
         calendarMonth={yearMonth}
         waitingForSave={Boolean(editorPendingStop)}
         waitingDraftTimes={
@@ -757,7 +761,7 @@ export default async function AdminShowPage({
                     >
                       <span className="admin-itinerary-venue">{venueRunTitle(run)}</span>
                       <span className="admin-itinerary-dates">
-                        {formatAdminDate(run.start_date)}–{formatAdminDate(run.end_date)}
+                        {formatStopDateRangeWithYear(run.start_date, run.end_date)}
                       </span>
                       {markerWord ? (
                         <span className="admin-status pending admin-itinerary-flag">
@@ -774,6 +778,9 @@ export default async function AdminShowPage({
                       startDate={run.start_date}
                       endDate={run.end_date}
                       venues={venueChoices}
+                      otherStops={[...venueRuns, ...removedVenueRuns]
+                        .filter((other) => other.id !== run.id && other.review_reason !== "duplicate_of")
+                        .map((other) => ({ startDate: other.start_date, endDate: other.end_date }))}
                     />
                   </li>
                 );
@@ -823,7 +830,7 @@ export default async function AdminShowPage({
                 {run.venue_name}
                 {run.city ? `, ${run.city}` : ""}
                 {" · "}
-                {formatAdminDate(run.start_date)}–{formatAdminDate(run.end_date)}
+                {formatStopDateRangeWithYear(run.start_date, run.end_date)}
                 <TourStopCorrection
                   runId={run.id}
                   productionId={production.id}
@@ -833,6 +840,9 @@ export default async function AdminShowPage({
                   startDate={run.start_date}
                   endDate={run.end_date}
                   venues={venueChoices}
+                  otherStops={[...venueRuns, ...removedVenueRuns]
+                    .filter((other) => other.id !== run.id && other.review_reason !== "duplicate_of")
+                    .map((other) => ({ startDate: other.start_date, endDate: other.end_date }))}
                   removed
                 />
               </li>
