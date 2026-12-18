@@ -126,3 +126,195 @@ export function futureCurtainDisagreement(
   if (clash.admin.length === 0 && clash.scraped.length === 0) return null;
   return { adminTimes: admin, scrapedTimes: scraped };
 }
+
+export const TOUR_ATTENTION_GROUPS = [
+  "needs_times",
+  "robot_disagrees",
+  "lookalike",
+  "venue_jump",
+  "booking_unreadable",
+  "three_curtains",
+] as const;
+
+export type AttentionRpcRow = {
+  group: string;
+  run_id: string | null;
+  production_id: string | null;
+  production_name: string | null;
+  venue_name: string | null;
+  city: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  box_office_url: string | null;
+  reason: string | null;
+  nights: unknown;
+  admin_times: unknown;
+  scraped_times: unknown;
+  source_url: string | null;
+  later_count: number | null;
+  filled_today: number | null;
+  time_zone: string | null;
+};
+
+export type AttentionNeed = {
+  runId: string;
+  productionId: string;
+  productionName: string;
+  venueName: string;
+  city: string;
+  startDate: string;
+  endDate: string;
+  boxOfficeUrl: string | null;
+  reason: string;
+  nights: TourCurtainStamp[];
+  timeZone: string;
+};
+
+export type AttentionDisagree = {
+  runId: string;
+  productionId: string;
+  productionName: string;
+  venueName: string;
+  city: string;
+  startDate: string;
+  endDate: string;
+  boxOfficeUrl: string | null;
+  adminTimes: TourCurtainStamp[];
+  scrapedTimes: TourCurtainStamp[];
+  sourceUrl: string | null;
+};
+
+export type AttentionFlag = {
+  runId: string;
+  productionId: string;
+  productionName: string;
+  venueName: string;
+  city: string;
+  startDate: string;
+  endDate: string;
+  boxOfficeUrl: string | null;
+  reason: string;
+  sourceUrl: string | null;
+};
+
+export type AttentionSplit = {
+  needsTimes: AttentionNeed[];
+  robotDisagrees: AttentionDisagree[];
+  lookalikes: AttentionFlag[];
+  venueJumps: AttentionFlag[];
+  bookingUnreadable: AttentionFlag[];
+  threeCurtains: AttentionFlag[];
+  laterCount: number;
+  filledToday: number;
+};
+
+function asStamps(value: unknown): TourCurtainStamp[] {
+  if (!Array.isArray(value)) return [];
+  const out: TourCurtainStamp[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const date = String(row.date ?? "").trim();
+    const time = String(row.time ?? "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) continue;
+    out.push({ date, time });
+  }
+  return out;
+}
+
+function asCount(value: number | null | undefined): number {
+  if (value == null || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.trunc(value));
+}
+
+function flagFromRow(row: AttentionRpcRow): AttentionFlag | null {
+  if (!row.run_id || !row.production_id) return null;
+  return {
+    runId: row.run_id,
+    productionId: row.production_id,
+    productionName: row.production_name?.trim() || "Tour",
+    venueName: row.venue_name?.trim() || "",
+    city: row.city?.trim() || "",
+    startDate: row.start_date ?? "",
+    endDate: row.end_date ?? "",
+    boxOfficeUrl: row.box_office_url,
+    reason: row.reason?.trim() || "",
+    sourceUrl: row.source_url,
+  };
+}
+
+/** Same groups the daily email lists. A past disagreement stays on the list. */
+export function splitAttentionRows(
+  rows: AttentionRpcRow[],
+  todayLondon: string,
+): AttentionSplit {
+  const needsTimes: AttentionNeed[] = [];
+  const robotDisagrees: AttentionDisagree[] = [];
+  const lookalikes: AttentionFlag[] = [];
+  const venueJumps: AttentionFlag[] = [];
+  const bookingUnreadable: AttentionFlag[] = [];
+  const threeCurtains: AttentionFlag[] = [];
+  let laterCount = 0;
+  let filledToday = 0;
+
+  for (const row of rows) {
+    if (row.group === "summary") {
+      laterCount = asCount(row.later_count);
+      filledToday = asCount(row.filled_today);
+      continue;
+    }
+    if (!row.run_id || !row.production_id) continue;
+    if (row.group === "needs_times") {
+      needsTimes.push({
+        runId: row.run_id,
+        productionId: row.production_id,
+        productionName: row.production_name?.trim() || "Tour",
+        venueName: row.venue_name?.trim() || "",
+        city: row.city?.trim() || "",
+        startDate: row.start_date ?? "",
+        endDate: row.end_date ?? "",
+        boxOfficeUrl: row.box_office_url,
+        reason: row.reason?.trim() || "times TBC",
+        nights: asStamps(row.nights),
+        timeZone: row.time_zone?.trim() || "Europe/London",
+      });
+      continue;
+    }
+    if (row.group === "robot_disagrees") {
+      const adminTimes = asStamps(row.admin_times);
+      const scrapedTimes = asStamps(row.scraped_times);
+      const open = futureCurtainDisagreement(adminTimes, scrapedTimes, todayLondon);
+      robotDisagrees.push({
+        runId: row.run_id,
+        productionId: row.production_id,
+        productionName: row.production_name?.trim() || "Tour",
+        venueName: row.venue_name?.trim() || "",
+        city: row.city?.trim() || "",
+        startDate: row.start_date ?? "",
+        endDate: row.end_date ?? "",
+        boxOfficeUrl: row.box_office_url,
+        adminTimes: open?.adminTimes ?? adminTimes,
+        scrapedTimes: open?.scrapedTimes ?? scrapedTimes,
+        sourceUrl: row.source_url,
+      });
+      continue;
+    }
+    const flag = flagFromRow(row);
+    if (!flag) continue;
+    if (row.group === "lookalike") lookalikes.push(flag);
+    else if (row.group === "venue_jump") venueJumps.push(flag);
+    else if (row.group === "booking_unreadable") bookingUnreadable.push(flag);
+    else if (row.group === "three_curtains") threeCurtains.push(flag);
+  }
+
+  return {
+    needsTimes,
+    robotDisagrees,
+    lookalikes,
+    venueJumps,
+    bookingUnreadable,
+    threeCurtains,
+    laterCount,
+    filledToday,
+  };
+}

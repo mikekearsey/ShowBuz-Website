@@ -1,7 +1,7 @@
 import { isMissingSchema, plainAdminError } from "@/lib/admin/schema";
 import {
-  futureCurtainDisagreement,
   londonCalendarDate,
+  splitAttentionRows,
   type TourCurtainStamp,
 } from "./tour-times-format";
 
@@ -16,6 +16,8 @@ export {
   formatStopDateRangeWithYear,
   futureCurtainDisagreement,
   londonCalendarDate,
+  splitAttentionRows,
+  TOUR_ATTENTION_GROUPS,
 } from "./tour-times-format";
 
 type RestErrorBody = { message?: string; error?: string; code?: string; hint?: string };
@@ -58,12 +60,29 @@ export type TourTimesDisagree = {
   sourceUrl: string | null;
 };
 
+export type TourTimesFlag = {
+  runId: string;
+  productionId: string;
+  productionName: string;
+  venueName: string;
+  city: string;
+  startDate: string;
+  endDate: string;
+  boxOfficeUrl: string | null;
+  reason: string;
+  sourceUrl: string | null;
+};
+
 export type TourTimesSnapshot =
   | { available: false }
   | {
       available: true;
       needsTimes: TourTimesNeedStop[];
       robotDisagrees: TourTimesDisagree[];
+      lookalikes: TourTimesFlag[];
+      venueJumps: TourTimesFlag[];
+      bookingUnreadable: TourTimesFlag[];
+      threeCurtains: TourTimesFlag[];
       laterCount: number;
       filledToday: number;
     };
@@ -143,25 +162,6 @@ async function serviceRest<T>(path: string, init: RequestInit = {}): Promise<T> 
   return JSON.parse(text) as T;
 }
 
-function asStamps(value: unknown): TourCurtainStamp[] {
-  if (!Array.isArray(value)) return [];
-  const out: TourCurtainStamp[] = [];
-  for (const item of value) {
-    if (!item || typeof item !== "object") continue;
-    const row = item as Record<string, unknown>;
-    const date = String(row.date ?? "").trim();
-    const time = String(row.time ?? "").trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) continue;
-    out.push({ date, time });
-  }
-  return out;
-}
-
-function asCount(value: number | null | undefined): number {
-  if (value == null || !Number.isFinite(value)) return 0;
-  return Math.max(0, Math.trunc(value));
-}
-
 /** Calendar days from start to end inclusive (YYYY-MM-DD). No clock conversion. */
 export function eachRunDay(startDate: string, endDate: string): string[] {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
@@ -195,65 +195,7 @@ export async function loadTourTimesAttention(
     throw error;
   }
 
-  const needsTimes: TourTimesNeedStop[] = [];
-  const robotDisagrees: TourTimesDisagree[] = [];
-  let laterCount = 0;
-  let filledToday = 0;
-  const todayLondon = londonCalendarDate();
-
-  for (const row of rows) {
-    if (row.group === "summary") {
-      laterCount = asCount(row.later_count);
-      filledToday = asCount(row.filled_today);
-      continue;
-    }
-    if (!row.run_id || !row.production_id) continue;
-    if (row.group === "needs_times") {
-      needsTimes.push({
-        runId: row.run_id,
-        productionId: row.production_id,
-        productionName: row.production_name?.trim() || "Tour",
-        venueName: row.venue_name?.trim() || "",
-        city: row.city?.trim() || "",
-        startDate: row.start_date ?? "",
-        endDate: row.end_date ?? "",
-        boxOfficeUrl: row.box_office_url,
-        reason: row.reason?.trim() || "times TBC",
-        nights: asStamps(row.nights),
-        timeZone: row.time_zone?.trim() || "Europe/London",
-      });
-      continue;
-    }
-    if (row.group === "robot_disagrees") {
-      const open = futureCurtainDisagreement(
-        asStamps(row.admin_times),
-        asStamps(row.scraped_times),
-        todayLondon,
-      );
-      if (!open) continue;
-      robotDisagrees.push({
-        runId: row.run_id,
-        productionId: row.production_id,
-        productionName: row.production_name?.trim() || "Tour",
-        venueName: row.venue_name?.trim() || "",
-        city: row.city?.trim() || "",
-        startDate: row.start_date ?? "",
-        endDate: row.end_date ?? "",
-        boxOfficeUrl: row.box_office_url,
-        adminTimes: open.adminTimes,
-        scrapedTimes: open.scrapedTimes,
-        sourceUrl: row.source_url,
-      });
-    }
-  }
-
-  return {
-    available: true,
-    needsTimes,
-    robotDisagrees,
-    laterCount,
-    filledToday,
-  };
+  return { available: true, ...splitAttentionRows(rows, londonCalendarDate()) };
 }
 
 /** Tab badge; null when the RPC is not on this database yet. */
@@ -261,10 +203,33 @@ export async function loadTourTimesTabCount(weeks = 8): Promise<number | null> {
   try {
     const snap = await loadTourTimesAttention(weeks);
     if (!snap.available) return null;
-    return snap.needsTimes.length;
+    return (
+      snap.needsTimes.length +
+      snap.robotDisagrees.length +
+      snap.lookalikes.length +
+      snap.venueJumps.length +
+      snap.bookingUnreadable.length +
+      snap.threeCurtains.length
+    );
   } catch {
     return null;
   }
+}
+
+/** Mark a stop, or one date, as checked. The daily list then leaves it out. */
+export async function checkTourStop(input: {
+  runId: string;
+  setBy: string;
+  date?: string | null;
+}): Promise<void> {
+  await serviceRest<unknown>("rpc/admin_check_tour_stop", {
+    method: "POST",
+    body: JSON.stringify({
+      p_run_id: input.runId,
+      p_set_by: input.setBy,
+      p_date: input.date ?? null,
+    }),
+  });
 }
 
 export async function fetchTourStopAttachmentCounts(

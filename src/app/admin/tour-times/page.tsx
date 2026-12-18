@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { logoutAction } from "../actions";
+import { Fragment } from "react";
+import { checkTourStopAction, logoutAction } from "../actions";
+import { AdminInfo } from "@/components/admin/AdminInfo";
 import { AdminKindTabs } from "@/components/admin/AdminKindTabs";
 import { TourStopCorrection } from "@/components/admin/TourStopCorrection";
 import { TourTimesStopCard } from "@/components/admin/TourTimesStopCard";
@@ -20,6 +22,7 @@ import {
   formatStopDateRangeWithYear,
   loadTourTimesAttention,
   type TourCurtainStamp,
+  type TourTimesFlag,
 } from "@/lib/admin/tour-times";
 
 function venueLine(venueName: string, city: string): string {
@@ -53,7 +56,75 @@ function DisagreeTimes({
   );
 }
 
-export default async function AdminTourTimesPage() {
+function CheckForm({ runId, date }: { runId: string; date?: string }) {
+  return (
+    <form action={checkTourStopAction}>
+      <input type="hidden" name="runId" value={runId} />
+      {date ? <input type="hidden" name="date" value={date} /> : null}
+      <button type="submit" className="admin-ghost">
+        Checked
+      </button>
+    </form>
+  );
+}
+
+function FlagCards({
+  rows,
+  empty,
+  dateCheck,
+}: {
+  rows: TourTimesFlag[];
+  empty: string;
+  dateCheck?: boolean;
+}) {
+  if (rows.length === 0) return <p className="admin-footnote">{empty}</p>;
+  return (
+    <div className="admin-tour-times-list">
+      {rows.map((row) => {
+        const month = /^\d{4}-\d{2}/.test(row.startDate) ? row.startDate.slice(0, 7) : "";
+        const dayHref = month
+          ? `/admin/shows/${row.productionId}?month=${month}&venue=${row.runId}`
+          : `/admin/shows/${row.productionId}`;
+        return (
+          <article key={`${row.runId}-${row.startDate}`} className="admin-tour-times-card readonly">
+            <header className="admin-tour-times-card-head">
+              <div>
+                <h3>
+                  <Link href={dayHref}>{row.productionName}</Link>
+                </h3>
+                <p className="admin-tour-times-meta">
+                  {venueLine(row.venueName, row.city)}
+                  {venueLine(row.venueName, row.city) ? " · " : ""}
+                  {formatStopDateRangeWithYear(row.startDate, row.endDate)}
+                </p>
+                {row.reason ? <p className="admin-tour-times-meta">{row.reason}</p> : null}
+              </div>
+              <div className="admin-top-actions">
+                {row.sourceUrl ? (
+                  <a href={row.sourceUrl} target="_blank" rel="noopener noreferrer" className="admin-tour-times-pill">
+                    Open source
+                  </a>
+                ) : row.boxOfficeUrl ? (
+                  <a href={row.boxOfficeUrl} target="_blank" rel="noopener noreferrer" className="admin-tour-times-pill">
+                    Open box office
+                  </a>
+                ) : null}
+                <CheckForm runId={row.runId} date={dateCheck ? row.startDate : undefined} />
+              </div>
+            </header>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+export default async function AdminTourTimesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ ok?: string; error?: string }>;
+}) {
+  const query = await searchParams;
   const { email } = await requireAdminAccess();
 
   let failed = false;
@@ -76,11 +147,21 @@ export default async function AdminTourTimesPage() {
   }));
   const review = await loadCatalogReview().catch(() => null);
   const reviewCount = review && review.available && review.rpc ? review.queue.length : null;
-  const tourTimesCount =
-    snapshot.available ? snapshot.needsTimes.length : null;
+  const tourTimesCount = snapshot.available
+    ? snapshot.needsTimes.length +
+      snapshot.robotDisagrees.length +
+      snapshot.lookalikes.length +
+      snapshot.venueJumps.length +
+      snapshot.bookingUnreadable.length +
+      snapshot.threeCurtains.length
+    : null;
 
   const needs = snapshot.available ? snapshot.needsTimes : [];
   const disagrees = snapshot.available ? snapshot.robotDisagrees : [];
+  const lookalikes = snapshot.available ? snapshot.lookalikes : [];
+  const venueJumps = snapshot.available ? snapshot.venueJumps : [];
+  const bookingUnreadable = snapshot.available ? snapshot.bookingUnreadable : [];
+  const threeCurtains = snapshot.available ? snapshot.threeCurtains : [];
   const laterCount = snapshot.available ? snapshot.laterCount : 0;
   const filledToday = snapshot.available ? snapshot.filledToday : 0;
 
@@ -170,12 +251,13 @@ export default async function AdminTourTimesPage() {
       <header className="admin-top">
         <div>
           <p className="admin-kicker">ShowBuz Admin</p>
-          <h1>Tour times</h1>
-          <p className="admin-lead">
-            Type in curtain times for tour stops the robot cannot read. Use the
-            stop&apos;s local time (labelled when it is not London). Never guess —
-            only what the box office shows.
-          </p>
+          <h1>
+            Tour times
+            <AdminInfo
+              label="About tour times"
+              text="Type in curtain times for tour stops the robot cannot read. Use the stop's local time (labelled when it is not London). Never guess — only what the box office shows. Checked means this stop will not be asked about again."
+            />
+          </h1>
         </div>
         <div className="admin-top-actions">
           <Link href="/admin/two-step" className="admin-ghost">
@@ -249,14 +331,16 @@ export default async function AdminTourTimesPage() {
             ) : (
               <div className="admin-tour-times-list">
                 {needs.map((stop) => (
-                  <TourTimesStopCard
-                    key={stop.runId}
-                    stop={stop}
-                    venues={venueChoices}
-                    waitingForSave={waitingRunIds.has(stop.runId)}
-                    waitingDraftTimes={waitingDraftByRun.get(stop.runId)}
-                    draftBoxSource={waitingBoxByRun.get(stop.runId)}
-                  />
+                  <Fragment key={stop.runId}>
+                    <TourTimesStopCard
+                      stop={stop}
+                      venues={venueChoices}
+                      waitingForSave={waitingRunIds.has(stop.runId)}
+                      waitingDraftTimes={waitingDraftByRun.get(stop.runId)}
+                      draftBoxSource={waitingBoxByRun.get(stop.runId)}
+                    />
+                    <CheckForm runId={stop.runId} />
+                  </Fragment>
                 ))}
               </div>
             )}
@@ -266,10 +350,13 @@ export default async function AdminTourTimesPage() {
             className="admin-tour-times-section"
             aria-labelledby="tour-times-disagree"
           >
-            <h2 id="tour-times-disagree">Robot sees different times</h2>
-            <p className="admin-footnote">
-              Only the curtains whose times disagree. Matching clocks are left off the list.
-            </p>
+            <h2 id="tour-times-disagree">
+              Robot sees different times
+              <AdminInfo
+                label="About disagreements"
+                text="Only the curtains whose times disagree. Matching clocks are left off the comparison. A past night still stays on this list until you press Checked."
+              />
+            </h2>
             {disagrees.length === 0 ? (
               <p className="admin-footnote">No open disagreements.</p>
             ) : (
@@ -315,6 +402,7 @@ export default async function AdminTourTimesPage() {
                         scrapedTimes={row.scrapedTimes}
                       />
                     </div>
+                    <CheckForm runId={row.runId} />
                     <TourStopCorrection
                       runId={row.runId}
                       productionId={row.productionId}
@@ -330,6 +418,37 @@ export default async function AdminTourTimesPage() {
               </div>
             )}
           </section>
+
+          <section className="admin-tour-times-section" aria-labelledby="tour-times-unread">
+            <h2 id="tour-times-unread">Booking page could not be read</h2>
+            <FlagCards rows={bookingUnreadable} empty="No unreadable booking pages." />
+          </section>
+
+          <section className="admin-tour-times-section" aria-labelledby="tour-times-lookalike">
+            <h2 id="tour-times-lookalike">Theatre name to check</h2>
+            <FlagCards rows={lookalikes} empty="No theatre names to check." />
+          </section>
+
+          <section className="admin-tour-times-section" aria-labelledby="tour-times-jump">
+            <h2 id="tour-times-jump">Wrong theatre</h2>
+            <FlagCards rows={venueJumps} empty="No wrong theatres." />
+          </section>
+
+          <section className="admin-tour-times-section" aria-labelledby="tour-times-three">
+            <h2 id="tour-times-three">Three show times in one day</h2>
+            <FlagCards rows={threeCurtains} empty="No days with three show times." dateCheck />
+          </section>
+
+          {query.ok === "checked" ? (
+            <p className="admin-banner ok" role="status">
+              Marked as checked.
+            </p>
+          ) : null}
+          {query.error === "check" ? (
+            <p className="admin-banner error" role="alert">
+              Could not mark that stop as checked.
+            </p>
+          ) : null}
 
           <p className="admin-footnote admin-tour-times-footer">
             {filledToday} {filledToday === 1 ? "stop" : "stops"} filled automatically
