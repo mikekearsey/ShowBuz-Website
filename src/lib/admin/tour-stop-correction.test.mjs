@@ -4,7 +4,9 @@ import {
   ADD_WEEK_DATES_REQUIRED,
   ADD_WEEK_END_BEFORE_START,
   CURTAIN_SAVE_NEEDS_ONE,
+  STOP_DATES_OVERLAP,
   addWeekDateError,
+  stopDateChangeError,
   confirmStopSentence,
   curtainSaveNeedsOneError,
   depBookingBlockMessage,
@@ -18,6 +20,22 @@ import {
 } from "./tour-stop-correction.ts";
 
 describe("tour stop correction", () => {
+  it("changing dates refuses an end before the start and an overlap", () => {
+    assert.equal(stopDateChangeError("2028-02-07", "2028-02-06", []), ADD_WEEK_END_BEFORE_START);
+    assert.equal(
+      stopDateChangeError("2028-02-07", "2028-02-12", [
+        { startDate: "2028-02-14", endDate: "2028-02-19" },
+      ]),
+      null,
+    );
+    assert.equal(
+      stopDateChangeError("2028-02-07", "2028-02-16", [
+        { startDate: "2028-02-14", endDate: "2028-02-19" },
+      ]),
+      STOP_DATES_OVERLAP,
+    );
+  });
+
   it("adding a week needs a start and an end, and the end is not earlier", () => {
     assert.equal(addWeekDateError("", "2027-01-16"), ADD_WEEK_DATES_REQUIRED);
     assert.equal(addWeekDateError("2027-01-16", "2027-01-06"), ADD_WEEK_END_BEFORE_START);

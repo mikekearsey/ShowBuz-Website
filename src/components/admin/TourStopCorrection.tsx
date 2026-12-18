@@ -4,12 +4,13 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition
 import { useRouter } from "next/navigation";
 import {
   addTourStopAction,
+  changeTourStopDatesAction,
   changeTourStopVenueAction,
   previewTourStopRemovalAction,
   removeTourStopAction,
   restoreTourStopAction,
 } from "@/app/admin/actions";
-import { formatStopDateRange } from "@/lib/admin/tour-times";
+import { formatStopDateRangeWithYear } from "@/lib/admin/tour-times";
 import {
   addWeekDateError,
   confirmStopSentence,
@@ -17,6 +18,8 @@ import {
   editWeekButtonLabel,
   editWeekPlaceAndRange,
   filterVenueChoices,
+  stopDateChangeError,
+  type StopDateWindow,
   type TourStopAttachmentPreview,
   type VenueChoice,
 } from "@/lib/admin/tour-stop-correction";
@@ -179,6 +182,10 @@ type Props = {
   startDate: string;
   endDate: string;
   venues: VenueChoice[];
+  /** Other stops on this tour, used to refuse an overlapping date change. */
+  otherStops?: readonly StopDateWindow[];
+  /** Lets the times table redraw while the new dates are still unsaved. */
+  onDraftDates?: (startDate: string, endDate: string) => void;
   /** A stop that is already hidden only offers Restore. */
   removed?: boolean;
 };
@@ -192,16 +199,20 @@ export function TourStopCorrection({
   startDate,
   endDate,
   venues,
+  otherStops = [],
+  onDraftDates,
   removed = false,
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [preview, setPreview] = useState<TourStopAttachmentPreview | null>(null);
-  const [mode, setMode] = useState<"remove" | "move" | "add" | null>(null);
+  const [mode, setMode] = useState<"remove" | "move" | "add" | "dates" | null>(null);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<VenueChoice | null>(null);
   const [addStart, setAddStart] = useState("");
   const [addEnd, setAddEnd] = useState("");
+  const [editStart, setEditStart] = useState(startDate);
+  const [editEnd, setEditEnd] = useState(endDate);
   const menuId = useId();
   const menuOpen = useWeekMenuOpen(menuId);
   const writeLocked = useRunWriteLocked(runId);
@@ -218,6 +229,9 @@ export function TourStopCorrection({
     setQuery("");
     setAddStart("");
     setAddEnd("");
+    setEditStart(startDate);
+    setEditEnd(endDate);
+    onDraftDates?.(startDate, endDate);
     clearWeekNotice(runId);
   }
 
@@ -339,7 +353,48 @@ export function TourStopCorrection({
         }
         finish(
           result.draft,
-          `Added ${chosen.venueName}, ${formatStopDateRange(addStart, addEnd)}. No show times were made up.`,
+          `Added ${chosen.venueName}, ${formatStopDateRangeWithYear(addStart, addEnd)}. No show times were made up.`,
+        );
+      } finally {
+        endRunWrite(runId, menuId);
+      }
+    });
+  }
+
+  function applyDraftDates(start: string, end: string) {
+    setEditStart(start);
+    setEditEnd(end);
+    if (!stopDateChangeError(start, end, otherStops)) onDraftDates?.(start, end);
+  }
+
+  function confirmDates() {
+    const dateError = stopDateChangeError(editStart, editEnd, otherStops);
+    if (dateError) {
+      showError(dateError);
+      return;
+    }
+    if (editStart === startDate && editEnd === endDate) {
+      reset();
+      return;
+    }
+    if (!beginRunWrite(runId, menuId)) return;
+    clearWeekNotice(runId);
+    startTransition(async () => {
+      try {
+        const result = await changeTourStopDatesAction({
+          runId,
+          productionId,
+          startDate: editStart,
+          endDate: editEnd,
+          otherStops: [...otherStops],
+        });
+        if (!result.ok) {
+          showError(result.error);
+          return;
+        }
+        finish(
+          result.draft,
+          `Dates are now ${formatStopDateRangeWithYear(editStart, editEnd)}.`,
         );
       } finally {
         endRunWrite(runId, menuId);
@@ -392,7 +447,8 @@ export function TourStopCorrection({
     });
   }
 
-  const dateRange = formatStopDateRange(startDate, endDate);
+  const dateRange = formatStopDateRangeWithYear(startDate, endDate);
+  const dateError = mode === "dates" ? stopDateChangeError(editStart, editEnd, otherStops) : null;
   const sentence = preview
     ? confirmStopSentence({
       showName: preview.showName || showName,
@@ -470,6 +526,21 @@ export function TourStopCorrection({
               >
                 Add a week at another theatre.
               </button>
+              <button
+                type="button"
+                className="admin-tour-stop-text"
+                onClick={() => {
+                  clearWeekNotice(runId);
+                  setPreview(null);
+                  setChosen(null);
+                  setEditStart(startDate);
+                  setEditEnd(endDate);
+                  setMode("dates");
+                }}
+                disabled={actionLocked}
+              >
+                Wrong dates.
+              </button>
             </div>
           ) : null}
         </>
@@ -531,7 +602,46 @@ export function TourStopCorrection({
         </div>
       ) : null}
 
-      {menuOpen && preview && mode && mode !== "add" ? (
+      {menuOpen && mode === "dates" ? (
+        <div className="admin-tour-stop-confirm" role="region" aria-label="Change dates">
+          <label>
+            First night
+            <input
+              type="date"
+              value={editStart}
+              onChange={(event) => applyDraftDates(event.target.value, editEnd)}
+            />
+          </label>
+          <label>
+            Last night
+            <input
+              type="date"
+              value={editEnd}
+              onChange={(event) => applyDraftDates(editStart, event.target.value)}
+            />
+          </label>
+          {dateError ? (
+            <p className="admin-banner error" role="alert">
+              {dateError}
+            </p>
+          ) : null}
+          <p>
+            <button
+              type="button"
+              className="admin-tour-stop-text"
+              onClick={confirmDates}
+              disabled={actionLocked || dateError !== null}
+            >
+              {pending ? "Saving…" : "Save dates"}
+            </button>
+            <button type="button" className="admin-tour-stop-text" onClick={reset} disabled={pending}>
+              Cancel
+            </button>
+          </p>
+        </div>
+      ) : null}
+
+      {menuOpen && preview && mode && mode !== "add" && mode !== "dates" ? (
         <div className="admin-tour-stop-confirm" role="region" aria-label="Confirm stop change">
           <p>{sentence}</p>
           {preview.blocked ? (

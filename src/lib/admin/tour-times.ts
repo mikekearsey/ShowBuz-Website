@@ -311,6 +311,24 @@ export async function changeTourStopVenue(input: {
   });
 }
 
+/** Lock the new dates the same way a venue correction locks the theatre. */
+export async function changeTourStopDates(input: {
+  runId: string;
+  startDate: string;
+  endDate: string;
+  setBy: string;
+}): Promise<Record<string, unknown>> {
+  return serviceRest<Record<string, unknown>>("rpc/admin_change_tour_stop_dates", {
+    method: "POST",
+    body: JSON.stringify({
+      p_run_id: input.runId,
+      p_start: input.startDate,
+      p_end: input.endDate,
+      p_set_by: input.setBy,
+    }),
+  });
+}
+
 /** Dates only. The database does not invent curtain times. */
 export async function addTourStop(input: {
   productionId: string;
