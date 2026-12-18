@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { checkTourStopAction, logoutAction } from "../actions";
 import { AdminInfo } from "@/components/admin/AdminInfo";
 import { AdminKindTabs } from "@/components/admin/AdminKindTabs";
@@ -330,15 +331,16 @@ export default async function AdminTourTimesPage({
             ) : (
               <div className="admin-tour-times-list">
                 {needs.map((stop) => (
-                  <TourTimesStopCard
-                    key={stop.runId}
-                    stop={stop}
-                    venues={venueChoices}
-                    waitingForSave={waitingRunIds.has(stop.runId)}
-                    waitingDraftTimes={waitingDraftByRun.get(stop.runId)}
-                    draftBoxSource={waitingBoxByRun.get(stop.runId)}
-                  />
-                  <CheckForm runId={stop.runId} />
+                  <Fragment key={stop.runId}>
+                    <TourTimesStopCard
+                      stop={stop}
+                      venues={venueChoices}
+                      waitingForSave={waitingRunIds.has(stop.runId)}
+                      waitingDraftTimes={waitingDraftByRun.get(stop.runId)}
+                      draftBoxSource={waitingBoxByRun.get(stop.runId)}
+                    />
+                    <CheckForm runId={stop.runId} />
+                  </Fragment>
                 ))}
               </div>
             )}
