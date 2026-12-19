@@ -38,7 +38,10 @@ import {
   type TourCoverage,
 } from "@/lib/admin/coverage";
 import { formatStopCoverage } from "@/lib/admin/labels";
-import type { VenueChoice } from "@/lib/admin/tour-stop-correction";
+import {
+  otherStopsFromRuns,
+  type VenueChoice,
+} from "@/lib/admin/tour-stop-correction";
 import { formatStopDateRangeWithYear } from "@/lib/admin/tour-times";
 import {
   formatAdminDate,
@@ -507,9 +510,7 @@ export default async function AdminShowPage({
         key={editorStop.runId}
         stop={editorStop}
         venues={venueChoices}
-        otherStops={[...venueRuns, ...removedVenueRuns]
-          .filter((run) => run.id !== editorStop.runId && run.review_reason !== "duplicate_of")
-          .map((run) => ({ startDate: run.start_date, endDate: run.end_date }))}
+        otherStops={otherStopsFromRuns([...venueRuns, ...removedVenueRuns], editorStop.runId)}
         calendarMonth={yearMonth}
         waitingForSave={Boolean(editorPendingStop)}
         waitingDraftTimes={
@@ -778,9 +779,7 @@ export default async function AdminShowPage({
                       startDate={run.start_date}
                       endDate={run.end_date}
                       venues={venueChoices}
-                      otherStops={[...venueRuns, ...removedVenueRuns]
-                        .filter((other) => other.id !== run.id && other.review_reason !== "duplicate_of")
-                        .map((other) => ({ startDate: other.start_date, endDate: other.end_date }))}
+                      otherStops={otherStopsFromRuns([...venueRuns, ...removedVenueRuns], run.id)}
                     />
                   </li>
                 );
@@ -840,9 +839,7 @@ export default async function AdminShowPage({
                   startDate={run.start_date}
                   endDate={run.end_date}
                   venues={venueChoices}
-                  otherStops={[...venueRuns, ...removedVenueRuns]
-                    .filter((other) => other.id !== run.id && other.review_reason !== "duplicate_of")
-                    .map((other) => ({ startDate: other.start_date, endDate: other.end_date }))}
+                  otherStops={otherStopsFromRuns([...venueRuns, ...removedVenueRuns], run.id)}
                   removed
                 />
               </li>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   addTourStopAction,
   changeTourStopDatesAction,
+  previewTourStopDatesAction,
   changeTourStopVenueAction,
   previewTourStopRemovalAction,
   removeTourStopAction,
@@ -18,6 +19,7 @@ import {
   editWeekButtonLabel,
   editWeekPlaceAndRange,
   filterVenueChoices,
+  sameTheatreMergeConfirm,
   stopDateChangeError,
   type StopDateWindow,
   type TourStopAttachmentPreview,
@@ -361,14 +363,18 @@ export function TourStopCorrection({
     });
   }
 
+  const datePlace = { venueName, city };
+
   function applyDraftDates(start: string, end: string) {
     setEditStart(start);
     setEditEnd(end);
-    if (!stopDateChangeError(start, end, otherStops)) onDraftDates?.(start, end);
+    if (!stopDateChangeError(start, end, otherStops, datePlace)) {
+      onDraftDates?.(start, end);
+    }
   }
 
   function confirmDates() {
-    const dateError = stopDateChangeError(editStart, editEnd, otherStops);
+    const dateError = stopDateChangeError(editStart, editEnd, otherStops, datePlace);
     if (dateError) {
       showError(dateError);
       return;
@@ -381,12 +387,29 @@ export function TourStopCorrection({
     clearWeekNotice(runId);
     startTransition(async () => {
       try {
+        const preview = await previewTourStopDatesAction({
+          runId,
+          startDate: editStart,
+          endDate: editEnd,
+          otherStops: [...otherStops],
+          venueName,
+          city,
+        });
+        if (!preview.ok) {
+          showError(preview.error);
+          return;
+        }
+        const mergeAsk = preview.confirm
+          ?? sameTheatreMergeConfirm(editStart, editEnd, otherStops, datePlace);
+        if (mergeAsk && !window.confirm(mergeAsk)) return;
         const result = await changeTourStopDatesAction({
           runId,
           productionId,
           startDate: editStart,
           endDate: editEnd,
           otherStops: [...otherStops],
+          venueName,
+          city,
         });
         if (!result.ok) {
           showError(result.error);
@@ -448,7 +471,9 @@ export function TourStopCorrection({
   }
 
   const dateRange = formatStopDateRangeWithYear(startDate, endDate);
-  const dateError = mode === "dates" ? stopDateChangeError(editStart, editEnd, otherStops) : null;
+  const dateError = mode === "dates"
+    ? stopDateChangeError(editStart, editEnd, otherStops, datePlace)
+    : null;
   const sentence = preview
     ? confirmStopSentence({
       showName: preview.showName || showName,
@@ -576,14 +601,16 @@ export function TourStopCorrection({
               </li>
             ))}
           </ul>
-          <label>
-            First night
-            <input type="date" value={addStart} onChange={(event) => setAddStart(event.target.value)} />
-          </label>
-          <label>
-            Last night
-            <input type="date" value={addEnd} onChange={(event) => setAddEnd(event.target.value)} />
-          </label>
+          <div className="admin-tour-stop-dates">
+            <label className="admin-tour-stop-date">
+              <span>First night</span>
+              <input type="date" value={addStart} onChange={(event) => setAddStart(event.target.value)} />
+            </label>
+            <label className="admin-tour-stop-date">
+              <span>Last night</span>
+              <input type="date" value={addEnd} onChange={(event) => setAddEnd(event.target.value)} />
+            </label>
+          </div>
           {chosen ? (
             <p>
               <button
@@ -603,23 +630,30 @@ export function TourStopCorrection({
       ) : null}
 
       {menuOpen && mode === "dates" ? (
-        <div className="admin-tour-stop-confirm" role="region" aria-label="Change dates">
-          <label>
-            First night
-            <input
-              type="date"
-              value={editStart}
-              onChange={(event) => applyDraftDates(event.target.value, editEnd)}
-            />
-          </label>
-          <label>
-            Last night
-            <input
-              type="date"
-              value={editEnd}
-              onChange={(event) => applyDraftDates(editStart, event.target.value)}
-            />
-          </label>
+        <div
+          className="admin-tour-stop-confirm"
+          role="region"
+          aria-label={`Change dates for ${weekLabel}`}
+          data-run-id={runId}
+        >
+          <div className="admin-tour-stop-dates">
+            <label className="admin-tour-stop-date">
+              <span>First night</span>
+              <input
+                type="date"
+                value={editStart}
+                onChange={(event) => applyDraftDates(event.target.value, editEnd)}
+              />
+            </label>
+            <label className="admin-tour-stop-date">
+              <span>Last night</span>
+              <input
+                type="date"
+                value={editEnd}
+                onChange={(event) => applyDraftDates(editStart, event.target.value)}
+              />
+            </label>
+          </div>
           {dateError ? (
             <p className="admin-banner error" role="alert">
               {dateError}

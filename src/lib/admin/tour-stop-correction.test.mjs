@@ -4,9 +4,11 @@ import {
   ADD_WEEK_DATES_REQUIRED,
   ADD_WEEK_END_BEFORE_START,
   CURTAIN_SAVE_NEEDS_ONE,
-  STOP_DATES_OVERLAP,
   addWeekDateError,
   stopDateChangeError,
+  sameTheatreMergeConfirm,
+  previewTourStopDatesFromRpc,
+  mergeConfirmFromPreview,
   confirmStopSentence,
   curtainSaveNeedsOneError,
   depBookingBlockMessage,
@@ -20,7 +22,7 @@ import {
 } from "./tour-stop-correction.ts";
 
 describe("tour stop correction", () => {
-  it("changing dates refuses an end before the start and an overlap", () => {
+  it("changing dates refuses an end before the start, and leaves overlap to the database", () => {
     assert.equal(stopDateChangeError("2028-02-07", "2028-02-06", []), ADD_WEEK_END_BEFORE_START);
     assert.equal(
       stopDateChangeError("2028-02-07", "2028-02-12", [
@@ -32,7 +34,97 @@ describe("tour stop correction", () => {
       stopDateChangeError("2028-02-07", "2028-02-16", [
         { startDate: "2028-02-14", endDate: "2028-02-19" },
       ]),
-      STOP_DATES_OVERLAP,
+      null,
+    );
+  });
+
+  it("same-theatre overlap is allowed, hidden stops are ignored, another theatre is not refused here", () => {
+    const plymouth = { venueName: "Theatre Royal", city: "Plymouth" };
+    assert.equal(
+      stopDateChangeError(
+        "2027-01-12",
+        "2027-01-17",
+        [{
+          startDate: "2027-01-12",
+          endDate: "2027-01-30",
+          venueName: "Theatre Royal",
+          city: "Plymouth",
+        }],
+        plymouth,
+      ),
+      null,
+    );
+    assert.equal(
+      stopDateChangeError(
+        "2027-01-12",
+        "2027-01-17",
+        [{
+          startDate: "2027-01-12",
+          endDate: "2027-01-30",
+          venueName: "Theatre Royal",
+          city: "Plymouth",
+          reviewReason: "admin_removed",
+        }],
+        plymouth,
+      ),
+      null,
+    );
+    assert.equal(
+      stopDateChangeError(
+        "2027-01-12",
+        "2027-01-17",
+        [{
+          startDate: "2027-01-12",
+          endDate: "2027-01-16",
+          venueName: "Theatre Royal",
+          city: "Norwich",
+        }],
+        plymouth,
+      ),
+      null,
+    );
+    assert.equal(
+      sameTheatreMergeConfirm(
+        "2027-01-12",
+        "2027-01-17",
+        [{
+          startDate: "2027-01-12",
+          endDate: "2027-01-30",
+          venueName: "Theatre Royal",
+          city: "Plymouth",
+        }],
+        plymouth,
+      ),
+      "This will also remove the other Plymouth week (12–30 Jan 2027). OK?",
+    );
+    assert.equal(
+      sameTheatreMergeConfirm(
+        "2027-01-12",
+        "2027-01-17",
+        [{
+          startDate: "2027-01-12",
+          endDate: "2027-01-30",
+          venueName: "Theatre Royal",
+          city: "",
+        }],
+        plymouth,
+      ),
+      "This will also remove the other Plymouth week (12–30 Jan 2027). OK?",
+    );
+    const preview = previewTourStopDatesFromRpc({
+      ok: true,
+      merge_weeks: [{
+        venue_name: "Theatre Royal Plymouth",
+        city: "Plymouth",
+        start_date: "2027-01-12",
+        end_date: "2027-01-30",
+      }],
+      clash: null,
+    });
+    assert.ok(preview);
+    assert.equal(
+      mergeConfirmFromPreview(preview, plymouth),
+      "This will also remove the other Plymouth week (12–30 Jan 2027). OK?",
     );
   });
 

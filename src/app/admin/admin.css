@@ -749,6 +749,50 @@
   width: 100%;
 }
 
+.admin-tour-stop-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+}
+
+.admin-tour-stop-date {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.admin-tour-stop-date input[type="date"] {
+  box-sizing: border-box;
+  width: 11.5em;
+  max-width: 100%;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-field);
+  background: var(--raised);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+@media (max-width: 640px) {
+  .admin-tour-stop-dates {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .admin-tour-stop-date input[type="date"] {
+    width: 11.5em;
+  }
+}
+
 /* Venues list: Edit sits under the theatre name, lined up with that row. */
 .admin-itinerary-list .admin-tour-stop-correction {
   margin-top: 0;

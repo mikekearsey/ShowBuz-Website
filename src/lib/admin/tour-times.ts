@@ -276,7 +276,11 @@ export async function changeTourStopVenue(input: {
   });
 }
 
-/** Lock the new dates the same way a venue correction locks the theatre. */
+/**
+ * Lock the new dates the same way a venue correction locks the theatre.
+ * The database keeps clocks already inside the new range, hides a same-theatre
+ * week the new dates cover, and refuses a different theatre by name.
+ */
 export async function changeTourStopDates(input: {
   runId: string;
   startDate: string;
@@ -290,6 +294,22 @@ export async function changeTourStopDates(input: {
       p_start: input.startDate,
       p_end: input.endDate,
       p_set_by: input.setBy,
+    }),
+  });
+}
+
+/** Read-only. Same-theatre weeks the new dates would fold in. */
+export async function previewTourStopDates(input: {
+  runId: string;
+  startDate: string;
+  endDate: string;
+}): Promise<unknown> {
+  return serviceRest<unknown>("rpc/admin_preview_tour_stop_dates", {
+    method: "POST",
+    body: JSON.stringify({
+      p_run_id: input.runId,
+      p_start: input.startDate,
+      p_end: input.endDate,
     }),
   });
 }

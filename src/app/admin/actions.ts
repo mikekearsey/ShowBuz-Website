@@ -62,6 +62,7 @@ import { createAdminSupabaseServerClient } from "@/lib/admin/supabase/server";
 import {
   addTourStop,
   changeTourStopDates,
+  previewTourStopDates,
   checkTourStop,
   changeTourStopVenue,
   fetchTourStopAttachmentCounts,
@@ -76,6 +77,9 @@ import {
   addWeekDateError,
   stopDateChangeError,
   previewFromRpc,
+  previewTourStopDatesFromRpc,
+  mergeConfirmFromPreview,
+  sameTheatreMergeConfirm,
   type TourStopAttachmentPreview,
 } from "@/lib/admin/tour-stop-correction";
 
@@ -877,12 +881,81 @@ export async function changeTourStopVenueAction(input: {
   }
 }
 
+export async function previewTourStopDatesAction(input: {
+  runId: string;
+  startDate: string;
+  endDate: string;
+  otherStops?: {
+    startDate: string;
+    endDate: string;
+    venueName?: string;
+    city?: string;
+    reviewReason?: string | null;
+  }[];
+  venueName?: string;
+  city?: string;
+}): Promise<
+  | { ok: true; confirm: string | null; clash: string | null }
+  | { ok: false; error: string }
+> {
+  try {
+    await requireAdminAccess();
+    if (!isUuid(input.runId)) {
+      return { ok: false, error: "That stop could not be found." };
+    }
+    const dateError = stopDateChangeError(input.startDate, input.endDate);
+    if (dateError) return { ok: false, error: dateError };
+    const place = input.venueName
+      ? { venueName: input.venueName, city: input.city ?? "" }
+      : undefined;
+    try {
+      const raw = await previewTourStopDates({
+        runId: input.runId,
+        startDate: input.startDate.trim(),
+        endDate: input.endDate.trim(),
+      });
+      const preview = previewTourStopDatesFromRpc(raw);
+      if (!preview) {
+        return { ok: false, error: "That stop could not be found." };
+      }
+      return {
+        ok: true,
+        confirm: mergeConfirmFromPreview(preview, place),
+        clash: preview.clashMessage,
+      };
+    } catch (error) {
+      if (!isMissingSchema(error)) throw error;
+      return {
+        ok: true,
+        confirm: sameTheatreMergeConfirm(
+          input.startDate,
+          input.endDate,
+          input.otherStops ?? [],
+          place,
+        ),
+        clash: null,
+      };
+    }
+  } catch (error) {
+    if (isNextRedirectError(error)) throw error;
+    return { ok: false, error: tourTimesActionError(error) };
+  }
+}
+
 export async function changeTourStopDatesAction(input: {
   runId: string;
   startDate: string;
   endDate: string;
   productionId?: string;
-  otherStops?: { startDate: string; endDate: string }[];
+  otherStops?: {
+    startDate: string;
+    endDate: string;
+    venueName?: string;
+    city?: string;
+    reviewReason?: string | null;
+  }[];
+  venueName?: string;
+  city?: string;
 }): Promise<{ ok: true; draft: boolean } | { ok: false; error: string }> {
   try {
     const { email } = await requireAdminAccess();
@@ -893,6 +966,9 @@ export async function changeTourStopDatesAction(input: {
       input.startDate,
       input.endDate,
       input.otherStops ?? [],
+      input.venueName
+        ? { venueName: input.venueName, city: input.city ?? "" }
+        : undefined,
     );
     if (dateError) return { ok: false, error: dateError };
     const result = await changeTourStopDates({
