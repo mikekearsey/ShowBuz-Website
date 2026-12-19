@@ -88,13 +88,13 @@ describe("tour times dates", () => {
 });
 
 const SHARED_ATTENTION_LINE =
-  "1 need times · 1 robot disagrees · 2 later than 8 weeks · 0 filled automatically today · 1 theatre name to check · 1 wrong theatre · 1 booking page could not be read · 1 day has 3 show times";
+  "1 need times · 1 robot disagrees · 1 official time has changed · 2 later than 8 weeks · 0 filled automatically today · 1 theatre name to check · 1 wrong theatre · 1 booking page could not be read · 1 day has 3 show times";
 
 describe("tour times list matches the daily email", () => {
   it("keeps every group the email counts, including a disagreement that is already past", () => {
     assert.deepEqual(
       [...TOUR_ATTENTION_GROUPS],
-      ["needs_times", "robot_disagrees", "lookalike", "venue_jump", "booking_unreadable", "three_curtains"],
+      ["needs_times", "robot_disagrees", "official_changed", "lookalike", "venue_jump", "booking_unreadable", "three_curtains"],
     );
     const row = (group, extra = {}) => ({
       group,
@@ -120,6 +120,7 @@ describe("tour times list matches the daily email", () => {
       [
         row("needs_times"),
         row("robot_disagrees"),
+        row("official_changed"),
         row("lookalike"),
         row("venue_jump"),
         row("booking_unreadable"),
@@ -130,6 +131,7 @@ describe("tour times list matches the daily email", () => {
     );
     assert.equal(snap.needsTimes.length, 1);
     assert.equal(snap.robotDisagrees.length, 1);
+    assert.equal(snap.officialChanged.length, 1);
     assert.equal(snap.lookalikes.length, 1);
     assert.equal(snap.venueJumps.length, 1);
     assert.equal(snap.bookingUnreadable.length, 1);
@@ -138,6 +140,7 @@ describe("tour times list matches the daily email", () => {
     const line = [
       `${snap.needsTimes.length} need times`,
       `${snap.robotDisagrees.length} robot disagrees`,
+      `${snap.officialChanged.length} official time has changed`,
       `${snap.laterCount} later than 8 weeks`,
       `${snap.filledToday} filled automatically today`,
       `${snap.lookalikes.length} theatre name to check`,
