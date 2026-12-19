@@ -20,6 +20,7 @@ import {
   type TourCurtainStamp,
   type TourTimesNeedStop,
 } from "@/lib/admin/tour-times";
+import { formatTimeBoxInput } from "@/lib/admin/time-box";
 
 type DayDraft = {
   date: string;
@@ -294,8 +295,11 @@ export function TourTimesStopCard({
   }
 
   function changeTime(date: string, column: 1 | 2, value: string) {
-    updateDay(date, column === 1 ? { time1: value } : { time2: value });
-    const good = normalizeTime(value);
+    const day = days.find((row) => row.date === date);
+    const previous = column === 1 ? (day?.time1 ?? "") : (day?.time2 ?? "");
+    const formatted = formatTimeBoxInput(value, previous);
+    updateDay(date, column === 1 ? { time1: formatted } : { time2: formatted });
+    const good = normalizeTime(formatted);
     if (good) (column === 1 ? setHint1 : setHint2)(good);
   }
 
