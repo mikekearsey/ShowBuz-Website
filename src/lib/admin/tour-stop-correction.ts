@@ -46,22 +46,209 @@ export function addWeekDateError(start: string, end: string): string | null {
   return null;
 }
 
-export type StopDateWindow = { startDate: string; endDate: string };
+export type StopDateWindow = {
+  startDate: string;
+  endDate: string;
+  venueName?: string;
+  city?: string;
+  reviewReason?: string | null;
+};
 
-/** Changing a stop's dates: both dates, end not before start, no overlap. */
+export type StopDatePlace = {
+  venueName: string;
+  city: string;
+};
+
+function normPlace(value: string | null | undefined): string {
+  return (value ?? "").trim().toLowerCase();
+}
+
+/**
+ * Same theatre for the confirm: same name, and the same town when both
+ * sides name one. A blank town on one side still counts as possibly the
+ * same theatre, so the confirm is not skipped. The database decides the
+ * merge.
+ */
+export function sameTourTheatre(
+  a: { venueName?: string | null; city?: string | null },
+  b: { venueName?: string | null; city?: string | null },
+): boolean {
+  const venueA = normPlace(a.venueName);
+  const venueB = normPlace(b.venueName);
+  if (!venueA || venueA !== venueB) return false;
+  const cityA = normPlace(a.city);
+  const cityB = normPlace(b.city);
+  if (cityA && cityB) return cityA === cityB;
+  return true;
+}
+
+function datesOverlap(
+  startDate: string,
+  endDate: string,
+  other: StopDateWindow,
+): boolean {
+  return other.startDate <= endDate && other.endDate >= startDate;
+}
+
+function liveOtherStops(others: readonly StopDateWindow[]): StopDateWindow[] {
+  return others.filter((other) => !isHiddenTourStop(other.reviewReason));
+}
+
+function placeLabel(venueName: string, city: string): string {
+  const venue = venueName.trim();
+  const town = city.trim();
+  if (venue && town && !venue.toLowerCase().includes(town.toLowerCase())) {
+    return `${venue}, ${town}`;
+  }
+  return venue || town || "this theatre";
+}
+
+/** Other live stops at a different theatre whose dates hit the new range. */
+export function overlappingOtherTheatreStops(
+  start: string,
+  end: string,
+  others: readonly StopDateWindow[] = [],
+  place?: StopDatePlace,
+): StopDateWindow[] {
+  const startDate = start.trim();
+  const endDate = end.trim();
+  return liveOtherStops(others).filter((other) => {
+    if (!datesOverlap(startDate, endDate, other)) return false;
+    if (place && sameTourTheatre(place, other)) return false;
+    return true;
+  });
+}
+
+/** Other live stops at this same theatre whose dates hit the new range. */
+export function overlappingSameTheatreStops(
+  start: string,
+  end: string,
+  others: readonly StopDateWindow[] = [],
+  place?: StopDatePlace,
+): StopDateWindow[] {
+  if (!place) return [];
+  const startDate = start.trim();
+  const endDate = end.trim();
+  return liveOtherStops(others).filter(
+    (other) =>
+      datesOverlap(startDate, endDate, other) && sameTourTheatre(place, other),
+  );
+}
+
+export function overlapStopMessage(stop: StopDateWindow): string {
+  const theatre = placeLabel(stop.venueName ?? "", stop.city ?? "");
+  const dates = spokenWeekRange(stop.startDate, stop.endDate);
+  return dates
+    ? `Those dates overlap ${theatre}, ${dates}.`
+    : `Those dates overlap ${theatre}.`;
+}
+
+function mergeConfirmSentence(
+  hits: readonly StopDateWindow[],
+  place?: StopDatePlace,
+): string | null {
+  if (hits.length === 0) return null;
+  const town = (place?.city ?? "").trim() || (place?.venueName ?? "").trim() || "theatre";
+  const weeks = hits
+    .map((hit) => spokenWeekRange(hit.startDate, hit.endDate))
+    .filter(Boolean)
+    .join(", ");
+  if (hits.length === 1) {
+    return `This will also remove the other ${town} week (${weeks}). OK?`;
+  }
+  return `This will also remove the other ${town} weeks (${weeks}). OK?`;
+}
+
+/** Confirm before a same-theatre week is folded into the new dates. */
+export function sameTheatreMergeConfirm(
+  start: string,
+  end: string,
+  others: readonly StopDateWindow[] = [],
+  place?: StopDatePlace,
+): string | null {
+  return mergeConfirmSentence(
+    overlappingSameTheatreStops(start, end, others, place),
+    place,
+  );
+}
+
+export function otherStopsFromRuns(
+  runs: readonly {
+    id: string;
+    start_date: string;
+    end_date: string;
+    venue_name: string;
+    city?: string | null;
+    review_reason?: string | null;
+  }[],
+  runId: string,
+): StopDateWindow[] {
+  return runs
+    .filter((run) => run.id !== runId && !isHiddenTourStop(run.review_reason))
+    .map((run) => ({
+      startDate: run.start_date,
+      endDate: run.end_date,
+      venueName: run.venue_name,
+      city: run.city ?? "",
+      reviewReason: run.review_reason ?? null,
+    }));
+}
+
+/**
+ * Changing a stop's dates: both dates, and the end not before the start.
+ * Overlap with another week is decided by the database, which can merge
+ * the same theatre even when the names are spelled a little differently.
+ */
 export function stopDateChangeError(
   start: string,
   end: string,
   others: readonly StopDateWindow[] = [],
+  place?: StopDatePlace,
 ): string | null {
-  const basic = addWeekDateError(start, end);
-  if (basic) return basic;
-  const startDate = start.trim();
-  const endDate = end.trim();
-  const hits = others.some(
-    (other) => other.startDate <= endDate && other.endDate >= startDate,
-  );
-  return hits ? STOP_DATES_OVERLAP : null;
+  void others;
+  void place;
+  return addWeekDateError(start, end);
+}
+
+export type TourStopDatesPreview = {
+  mergeWeeks: StopDateWindow[];
+  clashMessage: string | null;
+};
+
+export function previewTourStopDatesFromRpc(raw: unknown): TourStopDatesPreview | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  const weeksRaw = Array.isArray(row.merge_weeks) ? row.merge_weeks : [];
+  const mergeWeeks: StopDateWindow[] = [];
+  for (const item of weeksRaw) {
+    if (!item || typeof item !== "object") continue;
+    const week = item as Record<string, unknown>;
+    const startDate = typeof week.start_date === "string" ? week.start_date.slice(0, 10) : "";
+    const endDate = typeof week.end_date === "string" ? week.end_date.slice(0, 10) : "";
+    if (!startDate || !endDate) continue;
+    mergeWeeks.push({
+      startDate,
+      endDate,
+      venueName: typeof week.venue_name === "string" ? week.venue_name : "",
+      city: typeof week.city === "string" ? week.city : "",
+    });
+  }
+  let clashMessage: string | null = null;
+  if (row.clash && typeof row.clash === "object") {
+    const clash = row.clash as Record<string, unknown>;
+    if (typeof clash.message === "string" && clash.message.trim()) {
+      clashMessage = clash.message.trim();
+    }
+  }
+  return { mergeWeeks, clashMessage };
+}
+
+/** Confirm text from the database preview weeks. */
+export function mergeConfirmFromPreview(
+  preview: TourStopDatesPreview,
+  place?: StopDatePlace,
+): string | null {
+  return mergeConfirmSentence(preview.mergeWeeks, place);
 }
 
 /** duplicate_of and admin_removed stay stored and stay off the live lists. */
