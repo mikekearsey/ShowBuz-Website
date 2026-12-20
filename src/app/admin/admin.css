@@ -815,26 +815,24 @@
   cursor: default;
 }
 
-/* Pills that sit together share one width (the widest label). */
+/* Pills that sit together share one height. Each pill stays as wide as its words. */
 .admin-top-actions,
 .admin-toolbar-actions {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
 }
 
 .admin-top-actions > form,
 .admin-toolbar-actions > form {
-  display: grid;
+  display: flex;
+  align-items: center;
 }
 
-.admin-top-actions > a,
-.admin-top-actions > form > button,
 .admin-toolbar-actions > button,
 .admin-toolbar-actions > form > button {
-  width: 100%;
+  min-height: 25px;
 }
 
 /* Only as wide as its pills, not the whole toolbar. */
@@ -847,7 +845,8 @@
 @media (max-width: 640px) {
   .admin-top-actions,
   .admin-toolbar-actions {
-    grid-auto-flow: row;
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 
@@ -858,17 +857,24 @@
   gap: var(--space-2);
 }
 
-.admin-fix-reason {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
+.admin-fix-reason-dialog {
+  text-align: left;
+}
+
+.admin-fix-reason-why,
+.admin-fix-reason-notes-label {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .admin-fix-reason-select,
 .admin-fix-reason-notes {
+  box-sizing: border-box;
+  width: 100%;
   min-height: 44px;
-  max-width: 11rem;
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--field-line);
   border-radius: var(--radius-field);
@@ -876,10 +882,16 @@
   color: var(--foreground);
   font: inherit;
   font-size: 13px;
+  font-weight: 400;
 }
 
-.admin-fix-reason-notes {
-  max-width: 12rem;
+.admin-fix-reason-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
 }
 
 /* ------------------------------------------------ 5. Tabs + filter chips */

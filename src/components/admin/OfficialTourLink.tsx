@@ -7,7 +7,7 @@ import {
   tourRecheckStatusAction,
 } from "@/app/admin/actions";
 import { httpsUrl, officialSourceLabel } from "@/lib/admin/labels";
-import { FixReasonFields } from "@/components/admin/FixReasonFields";
+import { FixReasonDialog } from "@/components/admin/FixReasonDialog";
 
 function shortUrl(value: string): string {
   try {
@@ -47,8 +47,7 @@ export function OfficialTourLink({
   const [error, setError] = useState<string | null>(null);
   const [localWaiting, setLocalWaiting] = useState(false);
   const [pending, startTransition] = useTransition();
-  const [reason, setReason] = useState("");
-  const [notes, setNotes] = useState("");
+  const [askingReason, setAskingReason] = useState(false);
   const waiting = rechecking || localWaiting;
   const shownUrl = override && override.url !== url ? override.url : url;
   const shownSource = override && override.url !== url ? override.source : source;
@@ -84,8 +83,9 @@ export function OfficialTourLink({
     };
   }, [waiting, poll, productionId, router]);
 
-  function save() {
+  function save(reason: string, notes: string) {
     setError(null);
+    setAskingReason(false);
     startTransition(async () => {
       const result = await setOfficialTourUrlAction(productionId, draft, reason, notes);
       if (!result.ok) {
@@ -107,7 +107,7 @@ export function OfficialTourLink({
           className="admin-official-edit"
           onSubmit={(event) => {
             event.preventDefault();
-            save();
+            setAskingReason(true);
           }}
         >
           <input
@@ -121,12 +121,6 @@ export function OfficialTourLink({
             required
           />
           <div className="admin-inline-actions">
-            <FixReasonFields
-              reason={reason}
-              notes={notes}
-              onReason={setReason}
-              onNotes={setNotes}
-            />
             <button type="submit" className="admin-compact" disabled={pending}>
               {pending ? "Saving…" : "Save"}
             </button>
@@ -168,6 +162,15 @@ export function OfficialTourLink({
           {waiting ? <span className="admin-recheck">Re-checking…</span> : null}
         </>
       )}
+      {askingReason ? (
+        <FixReasonDialog
+          title="Save official tour page"
+          confirmLabel="Save"
+          pending={pending}
+          onCancel={() => setAskingReason(false)}
+          onConfirm={save}
+        />
+      ) : null}
       {error ? <span className="admin-field-error">{error}</span> : null}
     </div>
   );

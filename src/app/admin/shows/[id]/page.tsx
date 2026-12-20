@@ -6,12 +6,11 @@ import {
   restoreCurtainAction,
 } from "../../actions";
 import { AddCurtainForm } from "@/components/admin/AddCurtainForm";
-import { FixReasonFields } from "@/components/admin/FixReasonFields";
 import { CurtainRow } from "@/components/admin/CurtainRow";
+import { FixReasonForm } from "@/components/admin/FixReasonForm";
 import { OfficialTourLink } from "@/components/admin/OfficialTourLink";
 import { RefreshScrapeDialog } from "@/components/admin/RefreshScrapeDialog";
 import { ScheduleDraftPanel } from "@/components/admin/ScheduleDraftPanel";
-import { StayPutForm } from "@/components/admin/StayPutForm";
 import { TourStopCorrection } from "@/components/admin/TourStopCorrection";
 import { TourTimesStopCard } from "@/components/admin/TourTimesStopCard";
 import { VenueStopAttention } from "@/components/admin/VenueStopAttention";
@@ -594,17 +593,21 @@ export default async function AdminShowPage({
             listingKind={production.listing_kind}
             showName={production.name}
           />
-          <StayPutForm action={confirmMonthAction}>
+          <FixReasonForm
+            stayPut
+            action={confirmMonthAction}
+            title="Confirm month"
+            confirmLabel="Confirm month"
+          >
             <input type="hidden" name="productionId" value={production.id} />
             <input type="hidden" name="yearMonth" value={yearMonth} />
             {selectedVenue ? (
               <input type="hidden" name="venue" value={selectedVenue.id} />
             ) : null}
-            {monthConfirmed ? null : <FixReasonFields />}
             <button type="submit" className="admin-ghost" disabled={monthConfirmed}>
               {monthConfirmed ? "Month confirmed" : "Confirm month"}
             </button>
-          </StayPutForm>
+          </FixReasonForm>
         </div>
       </section>
 
@@ -862,7 +865,12 @@ export default async function AdminShowPage({
                   {formatAdminDate(londonYmd(curtain.starts_at))} {formatLondonTime(curtain.starts_at)}
                   {curtain.venue_name ? ` · ${curtain.venue_name}` : ""}
                   {tag ? <span className="admin-curtain-draft-tag"> {tag}</span> : null}
-                  <StayPutForm action={restoreCurtainAction}>
+                  <FixReasonForm
+                    stayPut
+                    action={restoreCurtainAction}
+                    title={`Restore ${formatLondonTime(curtain.starts_at)}, ${formatAdminDate(londonYmd(curtain.starts_at))}`}
+                    confirmLabel="Restore"
+                  >
                     <input type="hidden" name="productionId" value={production.id} />
                     <input type="hidden" name="curtainId" value={curtain.id} />
                     {/* Come back on the restored curtain's own month. */}
@@ -874,11 +882,10 @@ export default async function AdminShowPage({
                     {selectedVenue ? (
                       <input type="hidden" name="venue" value={selectedVenue.id} />
                     ) : null}
-                    <FixReasonFields />
                     <button type="submit" className="admin-tiny">
                       Restore
                     </button>
-                  </StayPutForm>
+                  </FixReasonForm>
                 </li>
               );
             })}

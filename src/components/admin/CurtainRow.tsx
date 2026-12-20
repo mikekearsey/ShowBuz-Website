@@ -6,7 +6,7 @@ import {
   editCurtainTimeAction,
 } from "@/app/admin/actions";
 import { AdminChoiceCard } from "@/components/admin/AdminChoiceCard";
-import { FixReasonFields } from "@/components/admin/FixReasonFields";
+import { FixReasonDialog } from "@/components/admin/FixReasonDialog";
 import { StayPutForm } from "@/components/admin/StayPutForm";
 import { CircleX } from "@/components/icons/CircleX";
 import {
@@ -55,12 +55,18 @@ export function CurtainRow({
   const [editing, setEditing] = useState(false);
   const [draftTime, setDraftTime] = useState(() => formatLondonTime(startsAt));
   const [askingSave, setAskingSave] = useState(false);
+  const [askingEditReason, setAskingEditReason] = useState(false);
   const editFormRef = useRef<HTMLFormElement>(null);
+  const removeFormRef = useRef<HTMLFormElement>(null);
+  const removeReasonRef = useRef<HTMLInputElement>(null);
+  const removeNotesRef = useRef<HTMLInputElement>(null);
+  const editReasonRef = useRef<HTMLInputElement>(null);
+  const editNotesRef = useRef<HTMLInputElement>(null);
 
   const clock = formatLondonTime(startsAt);
   const when = formatCurtainRemoveWhen(startsAt);
-  const removePhrase = `Remove ${when.time} on ${when.date}`;
-  const editPhrase = `Edit time, ${when.time} on ${when.date}`;
+  const removePhrase = `Remove ${clock}, ${when.date}`;
+  const editPhrase = `Edit time, ${clock}, ${when.date}`;
   const pendingAdd = Boolean(clientKey);
   const canEdit = isFuture && !confirmingRemove && !pendingAdd;
 
@@ -69,6 +75,8 @@ export function CurtainRow({
   function closeBoxes() {
     setEditing(false);
     setConfirmingRemove(false);
+    setAskingEditReason(false);
+    setAskingSave(false);
   }
 
   function openEdit() {
@@ -87,7 +95,7 @@ export function CurtainRow({
     const next = asHhMm(draftTime);
     if (!TIME_RE.test(next)) return;
     setDraftTime(next);
-    setAskingSave(true);
+    setAskingEditReason(true);
   }
 
   const confirmCaption = draftMode
@@ -164,7 +172,8 @@ export function CurtainRow({
               {returnVenue ? (
                 <input type="hidden" name="venue" value={returnVenue} />
               ) : null}
-              <FixReasonFields />
+              <input ref={editReasonRef} type="hidden" name="reason" defaultValue="" />
+              <input ref={editNotesRef} type="hidden" name="notes" defaultValue="" />
               <button
                 type="button"
                 className="admin-curtain-remove-pill"
@@ -185,36 +194,51 @@ export function CurtainRow({
         </div>
       ) : null}
 
+      <StayPutForm
+        ref={removeFormRef}
+        action={deleteCurtainAction}
+        onDone={closeBoxes}
+        className="admin-curtain-confirm-form"
+      >
+        <input type="hidden" name="productionId" value={productionId} />
+        <input type="hidden" name="curtainId" value={curtainId} />
+        {clientKey ? (
+          <input type="hidden" name="clientKey" value={clientKey} />
+        ) : null}
+        {returnMonth ? <input type="hidden" name="month" value={returnMonth} /> : null}
+        {returnVenue ? <input type="hidden" name="venue" value={returnVenue} /> : null}
+        <input ref={removeReasonRef} type="hidden" name="reason" defaultValue="no show" />
+        <input ref={removeNotesRef} type="hidden" name="notes" defaultValue="" />
+      </StayPutForm>
+
       {confirmingRemove ? (
-        <div className="admin-curtain-confirm" role="group" aria-label={removePhrase}>
-          <p className="admin-curtain-confirm-q">{removePhrase}?</p>
-          <div className="admin-curtain-confirm-actions">
-            <StayPutForm
-              action={deleteCurtainAction}
-              onDone={closeBoxes}
-              className="admin-curtain-confirm-form"
-            >
-              <input type="hidden" name="productionId" value={productionId} />
-              <input type="hidden" name="curtainId" value={curtainId} />
-              {clientKey ? (
-                <input type="hidden" name="clientKey" value={clientKey} />
-              ) : null}
-              {returnMonth ? <input type="hidden" name="month" value={returnMonth} /> : null}
-              {returnVenue ? <input type="hidden" name="venue" value={returnVenue} /> : null}
-              <FixReasonFields />
-              <button type="submit" className="admin-curtain-remove-pill">
-                Remove
-              </button>
-            </StayPutForm>
-            <button
-              type="button"
-              className="admin-curtain-cancel"
-              onClick={() => setConfirmingRemove(false)}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
+        <FixReasonDialog
+          title={removePhrase}
+          confirmLabel="Remove"
+          defaultReason="no show"
+          leadReason="no show"
+          onCancel={() => setConfirmingRemove(false)}
+          onConfirm={(reason, notes) => {
+            if (removeReasonRef.current) removeReasonRef.current.value = reason;
+            if (removeNotesRef.current) removeNotesRef.current.value = notes;
+            setConfirmingRemove(false);
+            queueMicrotask(() => removeFormRef.current?.requestSubmit());
+          }}
+        />
+      ) : null}
+
+      {askingEditReason ? (
+        <FixReasonDialog
+          title={editPhrase}
+          confirmLabel="Save"
+          onCancel={() => setAskingEditReason(false)}
+          onConfirm={(reason, notes) => {
+            if (editReasonRef.current) editReasonRef.current.value = reason;
+            if (editNotesRef.current) editNotesRef.current.value = notes;
+            setAskingEditReason(false);
+            setAskingSave(true);
+          }}
+        />
       ) : null}
 
       {askingSave ? (

@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmVenueAction, updateVenueAction } from "@/app/admin/actions";
-import { FixReasonFields } from "@/components/admin/FixReasonFields";
+import { FixReasonDialog } from "@/components/admin/FixReasonDialog";
+import { FixReasonForm } from "@/components/admin/FixReasonForm";
 import { PasteSource } from "@/components/admin/PasteSource";
 import { londonTodayYmd } from "@/lib/admin/london";
 import {
@@ -52,8 +53,7 @@ export function VenueRow({
   );
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const [reason, setReason] = useState("");
-  const [notes, setNotes] = useState("");
+  const [askingSaveReason, setAskingSaveReason] = useState(false);
   const confirmed = directoryStatus === "confirmed";
   const siteHref = siteDomain ? `https://${siteDomain.replace(/^https?:\/\//, "")}` : null;
   const whatsHref = whatsOnUrl ? httpsUrl(whatsOnUrl) : null;
@@ -63,8 +63,9 @@ export function VenueRow({
     ? VENUE_PLATFORMS
     : [...VENUE_PLATFORMS, { id: platform, label: platformLabel(platform) }];
 
-  function save() {
+  function save(reason: string, notes: string) {
     setError(null);
+    setAskingSaveReason(false);
     startTransition(async () => {
       const result = await updateVenueAction({
         id,
@@ -95,7 +96,7 @@ export function VenueRow({
             className="admin-official-edit"
             onSubmit={(event) => {
               event.preventDefault();
-              save();
+              setAskingSaveReason(true);
             }}
           >
             <label>
@@ -134,12 +135,6 @@ export function VenueRow({
               </select>
             </label>
             <div className="admin-inline-actions">
-              <FixReasonFields
-                reason={reason}
-                notes={notes}
-                onReason={setReason}
-                onNotes={setNotes}
-              />
               <button type="submit" className="admin-compact" disabled={pending}>
                 {pending ? "Saving…" : "Save"}
               </button>
@@ -185,6 +180,15 @@ export function VenueRow({
             </button>
           </div>
         )}
+        {askingSaveReason ? (
+          <FixReasonDialog
+            title={`Save ${venueName}`}
+            confirmLabel="Save"
+            pending={pending}
+            onCancel={() => setAskingSaveReason(false)}
+            onConfirm={save}
+          />
+        ) : null}
         {error ? <span className="admin-field-error">{error}</span> : null}
       </td>
       <td>
@@ -196,13 +200,16 @@ export function VenueRow({
       </td>
       <td className="wrap">
         {confirmed ? null : (
-          <form action={confirmVenueAction}>
+          <FixReasonForm
+            action={confirmVenueAction}
+            title={`Confirm ${venueName}`}
+            confirmLabel="Confirm"
+          >
             <input type="hidden" name="venueId" value={id} />
-            <FixReasonFields />
             <button type="submit" className="admin-compact">
               Confirm
             </button>
-          </form>
+          </FixReasonForm>
         )}
         <PasteSource
           collapsed
