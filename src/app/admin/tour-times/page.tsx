@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { checkTourStopAction, logoutAction } from "../actions";
 import { AdminInfo } from "@/components/admin/AdminInfo";
-import { FixReasonFields } from "@/components/admin/FixReasonFields";
+import { FixReasonForm } from "@/components/admin/FixReasonForm";
 import { AdminKindTabs } from "@/components/admin/AdminKindTabs";
 import { TourStopCorrection } from "@/components/admin/TourStopCorrection";
 import { TourTimesStopCard } from "@/components/admin/TourTimesStopCard";
@@ -59,14 +59,17 @@ function DisagreeTimes({
 
 function CheckForm({ runId, date }: { runId: string; date?: string }) {
   return (
-    <form action={checkTourStopAction}>
+    <FixReasonForm
+      action={checkTourStopAction}
+      title="Checked"
+      confirmLabel="Checked"
+    >
       <input type="hidden" name="runId" value={runId} />
       {date ? <input type="hidden" name="date" value={date} /> : null}
-      <FixReasonFields />
       <button type="submit" className="admin-ghost">
         Checked
       </button>
-    </form>
+    </FixReasonForm>
   );
 }
 

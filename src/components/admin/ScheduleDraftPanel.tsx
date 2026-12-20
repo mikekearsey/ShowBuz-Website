@@ -9,7 +9,7 @@ import {
   saveScheduleDraftAction,
 } from "@/app/admin/actions";
 import { AdminChoiceCard } from "@/components/admin/AdminChoiceCard";
-import { FixReasonFields } from "@/components/admin/FixReasonFields";
+import { FixReasonDialog } from "@/components/admin/FixReasonDialog";
 import { formatStopActionLine } from "@/lib/admin/tour-stop-correction";
 import {
   draftWaitingCount,
@@ -37,8 +37,10 @@ export function ScheduleDraftPanel({
 }) {
   const router = useRouter();
   const [message, setMessage] = useState("");
-  const [reason, setReason] = useState("");
-  const [notes, setNotes] = useState("");
+  const [reasonAsk, setReasonAsk] = useState<{
+    send: boolean;
+    confirmedQuiet: boolean;
+  } | null>(null);
   const [pending, startTransition] = useTransition();
   const [status, setStatus] = useState<string | null>(null);
   const [fixerPublishNote, setFixerPublishNote] = useState<string | null>(null);
@@ -70,7 +72,7 @@ export function ScheduleDraftPanel({
     };
   }
 
-  function runSave(send: boolean, confirmedQuiet = false) {
+  function askSave(send: boolean, confirmedQuiet = false) {
     setStatus(null);
     setFixerPublishNote(null);
     setError(null);
@@ -88,6 +90,17 @@ export function ScheduleDraftPanel({
         return;
       }
     }
+
+    setReasonAsk({ send, confirmedQuiet });
+  }
+
+  function runSave(send: boolean, reason = "", notes = "") {
+    setStatus(null);
+    setFixerPublishNote(null);
+    setError(null);
+    setErrorCurtains([]);
+    setQuietMoveConfirm(null);
+    setReasonAsk(null);
 
     startTransition(async () => {
       const result = await saveScheduleDraftAction({
@@ -309,7 +322,7 @@ export function ScheduleDraftPanel({
                 type="button"
                 className="admin-ghost"
                 disabled={pending}
-                onClick={() => runSave(false, true)}
+                onClick={() => askSave(false, true)}
               >
                 {pending ? "Saving…" : "Save anyway"}
               </button>
@@ -317,17 +330,23 @@ export function ScheduleDraftPanel({
           </div>
         ) : null}
 
-        <div className="admin-draft-actions">
-          <FixReasonFields
-            reason={reason}
-            notes={notes}
-            onReason={setReason}
-            onNotes={setNotes}
+        {reasonAsk ? (
+          <FixReasonDialog
+            title={reasonAsk.send ? "Save changes and send" : "Save without sending"}
+            confirmLabel={reasonAsk.send ? "Save changes and send" : "Save without sending"}
+            pending={pending}
+            onCancel={() => setReasonAsk(null)}
+            onConfirm={(reason, notes) =>
+              runSave(reasonAsk.send, reason, notes)
+            }
           />
+        ) : null}
+
+        <div className="admin-draft-actions">
           <button
             type="button"
             disabled={disabled || Boolean(quietMoveConfirm)}
-            onClick={() => runSave(true)}
+            onClick={() => askSave(true)}
           >
             {pending ? "Saving…" : "Save changes and send"}
           </button>
@@ -335,7 +354,7 @@ export function ScheduleDraftPanel({
             type="button"
             className="admin-ghost"
             disabled={disabled || Boolean(quietMoveConfirm)}
-            onClick={() => runSave(false)}
+            onClick={() => askSave(false)}
           >
             {pending ? "Saving…" : "Save without sending"}
           </button>

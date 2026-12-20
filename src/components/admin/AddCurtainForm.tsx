@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import { AdminChoiceCard } from "@/components/admin/AdminChoiceCard";
 import { StayPutForm } from "@/components/admin/StayPutForm";
 import { addCurtainAction } from "@/app/admin/actions";
-import { FixReasonFields } from "@/components/admin/FixReasonFields";
+import { FixReasonDialog } from "@/components/admin/FixReasonDialog";
 import { londonYmd } from "@/lib/admin/london";
 
 /** One live curtain the Add form can copy town/address from. */
@@ -102,6 +102,12 @@ export function AddCurtainForm({
   const formRef = useRef<HTMLFormElement>(null);
   /** After "Save anyway", let the next submit through without re-prompting. */
   const skipConfirmRef = useRef(false);
+  /** After the Why? pop-up, let the next submit through without asking again. */
+  const skipReasonRef = useRef(false);
+  /** After autofill realign, run the rest of submit (reason, then Are you sure?). */
+  const skipAutofillRef = useRef(false);
+  const reasonInputRef = useRef<HTMLInputElement>(null);
+  const notesInputRef = useRef<HTMLInputElement>(null);
   const lockedVenue = touringStop?.venueName?.trim() || defaultVenueName;
   // T4: first-render autofill uses the placeholder theatre while the box is blank.
   // Touring: prefer the stop's city, then the nearest same-theatre hint.
@@ -118,6 +124,7 @@ export function AddCurtainForm({
   const [city, setCity] = useState(initialCity);
   const [address, setAddress] = useState(initialAddress);
   const [askingSure, setAskingSure] = useState(false);
+  const [askingReason, setAskingReason] = useState(false);
   const [dateError, setDateError] = useState<string | null>(null);
 
   /** Blank Venue box means the show's usual theatre (placeholder). Touring: stop. */
@@ -196,6 +203,16 @@ export function AddCurtainForm({
       skipConfirmRef.current = false;
       return;
     }
+    if (skipAutofillRef.current) {
+      skipAutofillRef.current = false;
+    }
+    if (skipReasonRef.current) {
+      skipReasonRef.current = false;
+      if (!needsConfirm()) return;
+      event.preventDefault();
+      setAskingSure(true);
+      return;
+    }
     if (
       touringStop &&
       date &&
@@ -213,7 +230,7 @@ export function AddCurtainForm({
       if (!sameText(city, expect.city) || !sameText(address, expect.address)) {
         event.preventDefault();
         applyFill(match);
-        skipConfirmRef.current = true;
+        skipAutofillRef.current = true;
         setTimeout(() => formRef.current?.requestSubmit(), 0);
         return;
       }
@@ -221,11 +238,12 @@ export function AddCurtainForm({
     // Enter before blur: city+address still blank but match exists → submit
     // as-is (SQL copies). Do not show a false "Are you sure?".
     if (match && !city.trim() && !address.trim()) {
+      event.preventDefault();
+      setAskingReason(true);
       return;
     }
-    if (!needsConfirm()) return;
     event.preventDefault();
-    setAskingSure(true);
+    setAskingReason(true);
   }
 
   const theatreLabel = effectiveVenueName() || "this theatre";
@@ -249,6 +267,8 @@ export function AddCurtainForm({
           setDate("");
           setTime("");
           setDateError(null);
+          if (reasonInputRef.current) reasonInputRef.current.value = "";
+          if (notesInputRef.current) notesInputRef.current.value = "";
           if (!touringStop) {
             setVenueName("");
             applyFill(nearestHint(venueHints, defaultVenueName, ""));
@@ -317,7 +337,8 @@ export function AddCurtainForm({
             onChange={(e) => setAddress(e.target.value)}
           />
         </label>
-        <FixReasonFields />
+        <input ref={reasonInputRef} type="hidden" name="reason" defaultValue="" />
+        <input ref={notesInputRef} type="hidden" name="notes" defaultValue="" />
         <button type="submit">Add curtain</button>
       </StayPutForm>
 
@@ -325,6 +346,21 @@ export function AddCurtainForm({
         <p className="admin-footnote" role="alert">
           {dateError}
         </p>
+      ) : null}
+
+      {askingReason ? (
+        <FixReasonDialog
+          title="Add curtain"
+          confirmLabel="Add curtain"
+          onCancel={() => setAskingReason(false)}
+          onConfirm={(nextReason, nextNotes) => {
+            if (reasonInputRef.current) reasonInputRef.current.value = nextReason;
+            if (notesInputRef.current) notesInputRef.current.value = nextNotes;
+            setAskingReason(false);
+            skipReasonRef.current = true;
+            queueMicrotask(() => formRef.current?.requestSubmit());
+          }}
+        />
       ) : null}
 
       {askingSure ? (

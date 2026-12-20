@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { saveTourStopTimesAction } from "@/app/admin/actions";
-import { FixReasonFields } from "@/components/admin/FixReasonFields";
+import { FixReasonDialog } from "@/components/admin/FixReasonDialog";
 import { TourStopCorrection } from "@/components/admin/TourStopCorrection";
 import {
   curtainSaveNeedsOneError,
@@ -226,8 +226,11 @@ export function TourTimesStopCard({
   draftBoxSource?: BoxSource;
 }) {
   const router = useRouter();
-  const [reason, setReason] = useState("");
-  const [notes, setNotes] = useState("");
+  const [askingReason, setAskingReason] = useState(false);
+  const pendingSaveRef = useRef<{
+    stamps: TourCurtainStamp[];
+    changedDates: string[];
+  } | null>(null);
   // Waiting stop → draft-effective window/nights; otherwise the live stop.
   const boxSource = useMemo<BoxSource>(
     () =>
@@ -377,6 +380,15 @@ export function TourTimesStopCard({
       .map((stamp) => stamp.date)
       .sort();
 
+    pendingSaveRef.current = { stamps, changedDates };
+    setAskingReason(true);
+  }
+
+  function saveWithReason(reason: string, notes: string) {
+    const pendingSave = pendingSaveRef.current;
+    if (!pendingSave) return;
+    const { stamps, changedDates } = pendingSave;
+    setAskingReason(false);
     setError(null);
     setSaved(false);
     setSavedDraft(false);
@@ -561,13 +573,20 @@ export function TourTimesStopCard({
         </p>
       ) : null}
 
-      <div className="admin-tour-times-actions">
-        <FixReasonFields
-          reason={reason}
-          notes={notes}
-          onReason={setReason}
-          onNotes={setNotes}
+      {askingReason ? (
+        <FixReasonDialog
+          title="Save times"
+          confirmLabel="Save"
+          pending={pending}
+          onCancel={() => {
+            setAskingReason(false);
+            pendingSaveRef.current = null;
+          }}
+          onConfirm={saveWithReason}
         />
+      ) : null}
+
+      <div className="admin-tour-times-actions">
         <button
           type="button"
           className="admin-tour-times-pill solid"

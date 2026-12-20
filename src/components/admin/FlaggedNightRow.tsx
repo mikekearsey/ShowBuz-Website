@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { hideFlaggedNightAction, keepFlaggedNightAction } from "@/app/admin/actions";
-import { FixReasonFields } from "@/components/admin/FixReasonFields";
+import { FixReasonForm } from "@/components/admin/FixReasonForm";
 import { PasteSource } from "@/components/admin/PasteSource";
 import { formatAdminDate, formatLondonTime } from "@/lib/admin/london";
 import { reviewReasonLabel } from "@/lib/admin/labels";
@@ -54,31 +54,38 @@ export function FlaggedNightRow({
         <span className="admin-reason">{reviewReasonLabel(reviewReason)}</span>
       </div>
       <div className="admin-inline-actions">
-        <form action={keepFlaggedNightAction}>
+        <FixReasonForm
+          action={keepFlaggedNightAction}
+          title={many ? `Keep these ${count} curtains` : "Keep"}
+          confirmLabel="Keep"
+        >
           {ids.map((id) => (
             <input key={id} type="hidden" name="nightId" value={id} />
           ))}
           <input type="hidden" name="productionId" value={productionId} />
-          <FixReasonFields />
           <button type="submit" className="admin-tiny">
             Keep
           </button>
-        </form>
+        </FixReasonForm>
         {hiding ? (
-          <form action={hideFlaggedNightAction} className="admin-hide-confirm">
+          <FixReasonForm
+            action={hideFlaggedNightAction}
+            title={many ? `Hide these ${count} curtains` : "Hide"}
+            confirmLabel="Hide"
+            className="admin-hide-confirm"
+          >
             {ids.map((id) => (
               <input key={id} type="hidden" name="nightId" value={id} />
             ))}
             <input type="hidden" name="productionId" value={productionId} />
             <p>{hideQuestion}</p>
-            <FixReasonFields />
             <button type="submit" className="admin-compact">
               Hide
             </button>
             <button type="button" className="admin-cancel" onClick={() => setHiding(false)}>
               Cancel
             </button>
-          </form>
+          </FixReasonForm>
         ) : (
           <button type="button" className="admin-tiny" onClick={() => setHiding(true)}>
             Hide

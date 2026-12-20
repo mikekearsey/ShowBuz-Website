@@ -9,6 +9,12 @@ test("blank reason is other", () => {
   assert.equal(parseFixReason("not-a-reason"), "other");
 });
 
+test("no show stays no show", () => {
+  assert.equal(parseFixReason("no show"), "no show");
+  assert.equal(parseFixReason("No show"), "no show");
+  assert.equal(parseFixReason("no_show"), "no show");
+});
+
 test("notes are trimmed and capped", () => {
   assert.equal(parseFixNotes("  hello  "), "hello");
   assert.equal(parseFixNotes("x".repeat(600)).length, 500);

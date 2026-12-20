@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { applySourceOverrideAction, previewSourceAction } from "@/app/admin/actions";
 import { formatAdminDate } from "@/lib/admin/london";
 import { previewSourceLabel } from "@/lib/admin/labels";
-import { FixReasonFields } from "@/components/admin/FixReasonFields";
+import { FixReasonDialog } from "@/components/admin/FixReasonDialog";
 
 export type PasteStop = {
   city: string;
@@ -40,8 +40,7 @@ export function PasteSource({
   const router = useRouter();
   const [open, setOpen] = useState(!collapsed || Boolean(initialPreview));
   const [url, setUrl] = useState(initialPreview?.url ?? "");
-  const [note, setNote] = useState("");
-  const [reason, setReason] = useState("");
+  const [askingReason, setAskingReason] = useState(false);
   const [preview, setPreview] = useState<PreviewState | null>(initialPreview);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -61,19 +60,20 @@ export function PasteSource({
     });
   }
 
-  function useThis() {
+  function useThis(reason: string, notes: string) {
     if (!preview) return;
     setError(null);
+    setAskingReason(false);
     startTransition(async () => {
       const result = await applySourceOverrideAction({
         url: preview.url,
-        note,
+        note: notes,
         scope,
         venueRunId,
         productionId,
         venueId,
         reason,
-        notes: note,
+        notes,
       });
       if (!result.ok) {
         setError(result.error);
@@ -118,7 +118,6 @@ export function PasteSource({
           setSaved(false);
         }}
       />
-      <FixReasonFields reason={reason} notes={note} onReason={setReason} onNotes={setNote} />
       <div className="admin-inline-actions">
         <button type="button" className="admin-tiny" onClick={check} disabled={pending || !url.trim()}>
           {pending && !previewMatches ? "Checking…" : "Check"}
@@ -126,7 +125,7 @@ export function PasteSource({
         <button
           type="button"
           className="admin-compact"
-          onClick={useThis}
+          onClick={() => setAskingReason(true)}
           disabled={pending || !previewMatches}
         >
           {pending && previewMatches ? "Saving…" : "Use this"}
@@ -137,6 +136,15 @@ export function PasteSource({
           </button>
         ) : null}
       </div>
+      {askingReason ? (
+        <FixReasonDialog
+          title="Use this source"
+          confirmLabel="Use this"
+          pending={pending}
+          onCancel={() => setAskingReason(false)}
+          onConfirm={useThis}
+        />
+      ) : null}
       {error ? <p className="admin-field-error">{error}</p> : null}
       {useThisHint ? <p className="admin-source-label">{useThisHint}</p> : null}
       {saved ? (

@@ -25,7 +25,7 @@ import {
   type TourStopAttachmentPreview,
   type VenueChoice,
 } from "@/lib/admin/tour-stop-correction";
-import { FixReasonFields } from "@/components/admin/FixReasonFields";
+import { FixReasonDialog } from "@/components/admin/FixReasonDialog";
 
 /**
  * One open Edit menu on the page. The key is this copy of the control, not the
@@ -216,8 +216,9 @@ export function TourStopCorrection({
   const [addEnd, setAddEnd] = useState("");
   const [editStart, setEditStart] = useState(startDate);
   const [editEnd, setEditEnd] = useState(endDate);
-  const [reason, setReason] = useState("");
-  const [notes, setNotes] = useState("");
+  const [reasonAsk, setReasonAsk] = useState<
+    "remove" | "move" | "add" | "dates" | "restore" | null
+  >(null);
   const menuId = useId();
   const menuOpen = useWeekMenuOpen(menuId);
   const writeLocked = useRunWriteLocked(runId);
@@ -236,6 +237,7 @@ export function TourStopCorrection({
     setAddEnd("");
     setEditStart(startDate);
     setEditEnd(endDate);
+    setReasonAsk(null);
     onDraftDates?.(startDate, endDate);
     clearWeekNotice(runId);
   }
@@ -316,6 +318,11 @@ export function TourStopCorrection({
 
   function confirmRemove() {
     if (!preview || preview.blocked) return;
+    setReasonAsk("remove");
+  }
+
+  function runRemove(reason: string, notes: string) {
+    if (!preview || preview.blocked) return;
     if (!beginRunWrite(runId, menuId)) return;
     clearWeekNotice(runId);
     startTransition(async () => {
@@ -342,6 +349,11 @@ export function TourStopCorrection({
       showError(dateError);
       return;
     }
+    setReasonAsk("add");
+  }
+
+  function runAdd(reason: string, notes: string) {
+    if (!chosen) return;
     if (!beginRunWrite(runId, menuId)) return;
     clearWeekNotice(runId);
     startTransition(async () => {
@@ -388,6 +400,10 @@ export function TourStopCorrection({
       reset();
       return;
     }
+    setReasonAsk("dates");
+  }
+
+  function runDates(reason: string, notes: string) {
     if (!beginRunWrite(runId, menuId)) return;
     clearWeekNotice(runId);
     startTransition(async () => {
@@ -434,6 +450,11 @@ export function TourStopCorrection({
 
   function confirmMove() {
     if (!preview || preview.blocked || !chosen) return;
+    setReasonAsk("move");
+  }
+
+  function runMove(reason: string, notes: string) {
+    if (!preview || preview.blocked || !chosen) return;
     if (!beginRunWrite(runId, menuId)) return;
     clearWeekNotice(runId);
     startTransition(async () => {
@@ -460,6 +481,10 @@ export function TourStopCorrection({
   }
 
   function restore() {
+    setReasonAsk("restore");
+  }
+
+  function runRestore(reason: string, notes: string) {
     if (!beginRunWrite(runId, menuId)) return;
     clearWeekNotice(runId);
     startTransition(async () => {
@@ -505,14 +530,50 @@ export function TourStopCorrection({
   const editLabel = editWeekButtonLabel(weekLabelInput);
   const weekLabel = editWeekPlaceAndRange(weekLabelInput);
 
+  const reasonTitle =
+    reasonAsk === "remove"
+      ? "Hide this stop"
+      : reasonAsk === "move"
+        ? "Change venue"
+        : reasonAsk === "add"
+          ? "Add a week"
+          : reasonAsk === "dates"
+            ? "Save dates"
+            : reasonAsk === "restore"
+              ? "Restore"
+              : "";
+  const reasonConfirm =
+    reasonAsk === "remove"
+      ? "Hide this stop"
+      : reasonAsk === "move"
+        ? "Change venue"
+        : reasonAsk === "add"
+          ? chosen
+            ? `Add ${chosen.venueName}`
+            : "Add"
+          : reasonAsk === "dates"
+            ? "Save dates"
+            : "Restore";
+
   return (
     <div className="admin-tour-stop-correction">
-      <FixReasonFields
-        reason={reason}
-        notes={notes}
-        onReason={setReason}
-        onNotes={setNotes}
-      />
+      {reasonAsk ? (
+        <FixReasonDialog
+          title={reasonTitle}
+          confirmLabel={reasonConfirm}
+          pending={pending}
+          onCancel={() => setReasonAsk(null)}
+          onConfirm={(reason, notes) => {
+            const ask = reasonAsk;
+            setReasonAsk(null);
+            if (ask === "remove") runRemove(reason, notes);
+            else if (ask === "move") runMove(reason, notes);
+            else if (ask === "add") runAdd(reason, notes);
+            else if (ask === "dates") runDates(reason, notes);
+            else runRestore(reason, notes);
+          }}
+        />
+      ) : null}
       {removed ? (
         <button
           type="button"
