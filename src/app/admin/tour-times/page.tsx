@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { checkTourStopAction, logoutAction } from "../actions";
 import { AdminInfo } from "@/components/admin/AdminInfo";
+import { FixReasonFields } from "@/components/admin/FixReasonFields";
 import { AdminKindTabs } from "@/components/admin/AdminKindTabs";
 import { TourStopCorrection } from "@/components/admin/TourStopCorrection";
 import { TourTimesStopCard } from "@/components/admin/TourTimesStopCard";
@@ -61,6 +62,7 @@ function CheckForm({ runId, date }: { runId: string; date?: string }) {
     <form action={checkTourStopAction}>
       <input type="hidden" name="runId" value={runId} />
       {date ? <input type="hidden" name="date" value={date} /> : null}
+      <FixReasonFields />
       <button type="submit" className="admin-ghost">
         Checked
       </button>

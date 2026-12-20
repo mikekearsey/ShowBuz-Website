@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmVenueAction, updateVenueAction } from "@/app/admin/actions";
+import { FixReasonFields } from "@/components/admin/FixReasonFields";
 import { PasteSource } from "@/components/admin/PasteSource";
 import { londonTodayYmd } from "@/lib/admin/london";
 import {
@@ -51,6 +52,8 @@ export function VenueRow({
   );
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [reason, setReason] = useState("");
+  const [notes, setNotes] = useState("");
   const confirmed = directoryStatus === "confirmed";
   const siteHref = siteDomain ? `https://${siteDomain.replace(/^https?:\/\//, "")}` : null;
   const whatsHref = whatsOnUrl ? httpsUrl(whatsOnUrl) : null;
@@ -68,6 +71,8 @@ export function VenueRow({
         siteDomain: domain,
         whatsOnUrl: whatsOn,
         platform: nextPlatform,
+        reason,
+        notes,
       });
       if (!result.ok) {
         setError(result.error);
@@ -129,6 +134,12 @@ export function VenueRow({
               </select>
             </label>
             <div className="admin-inline-actions">
+              <FixReasonFields
+                reason={reason}
+                notes={notes}
+                onReason={setReason}
+                onNotes={setNotes}
+              />
               <button type="submit" className="admin-compact" disabled={pending}>
                 {pending ? "Saving…" : "Save"}
               </button>
@@ -187,6 +198,7 @@ export function VenueRow({
         {confirmed ? null : (
           <form action={confirmVenueAction}>
             <input type="hidden" name="venueId" value={id} />
+            <FixReasonFields />
             <button type="submit" className="admin-compact">
               Confirm
             </button>

@@ -25,6 +25,7 @@ import {
   type TourStopAttachmentPreview,
   type VenueChoice,
 } from "@/lib/admin/tour-stop-correction";
+import { FixReasonFields } from "@/components/admin/FixReasonFields";
 
 /**
  * One open Edit menu on the page. The key is this copy of the control, not the
@@ -215,6 +216,8 @@ export function TourStopCorrection({
   const [addEnd, setAddEnd] = useState("");
   const [editStart, setEditStart] = useState(startDate);
   const [editEnd, setEditEnd] = useState(endDate);
+  const [reason, setReason] = useState("");
+  const [notes, setNotes] = useState("");
   const menuId = useId();
   const menuOpen = useWeekMenuOpen(menuId);
   const writeLocked = useRunWriteLocked(runId);
@@ -317,7 +320,7 @@ export function TourStopCorrection({
     clearWeekNotice(runId);
     startTransition(async () => {
       try {
-        const result = await removeTourStopAction({ runId, productionId });
+        const result = await removeTourStopAction({ runId, productionId, reason, notes });
         if (!result.ok) {
           showError(result.error);
           return;
@@ -348,6 +351,8 @@ export function TourStopCorrection({
           venueId: chosen.id,
           startDate: addStart,
           endDate: addEnd,
+          reason,
+          notes,
         });
         if (!result.ok) {
           showError(result.error);
@@ -410,6 +415,8 @@ export function TourStopCorrection({
           otherStops: [...otherStops],
           venueName,
           city,
+          reason,
+          notes,
         });
         if (!result.ok) {
           showError(result.error);
@@ -435,6 +442,8 @@ export function TourStopCorrection({
           runId,
           venueId: chosen.id,
           productionId,
+          reason,
+          notes,
         });
         if (!result.ok) {
           showError(result.error);
@@ -455,7 +464,7 @@ export function TourStopCorrection({
     clearWeekNotice(runId);
     startTransition(async () => {
       try {
-        const result = await restoreTourStopAction({ runId, productionId });
+        const result = await restoreTourStopAction({ runId, productionId, reason, notes });
         if (!result.ok) {
           showError(result.error);
           return;
@@ -498,6 +507,12 @@ export function TourStopCorrection({
 
   return (
     <div className="admin-tour-stop-correction">
+      <FixReasonFields
+        reason={reason}
+        notes={notes}
+        onReason={setReason}
+        onNotes={setNotes}
+      />
       {removed ? (
         <button
           type="button"

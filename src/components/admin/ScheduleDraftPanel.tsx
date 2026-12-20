@@ -9,6 +9,7 @@ import {
   saveScheduleDraftAction,
 } from "@/app/admin/actions";
 import { AdminChoiceCard } from "@/components/admin/AdminChoiceCard";
+import { FixReasonFields } from "@/components/admin/FixReasonFields";
 import { formatStopActionLine } from "@/lib/admin/tour-stop-correction";
 import {
   draftWaitingCount,
@@ -36,6 +37,8 @@ export function ScheduleDraftPanel({
 }) {
   const router = useRouter();
   const [message, setMessage] = useState("");
+  const [reason, setReason] = useState("");
+  const [notes, setNotes] = useState("");
   const [pending, startTransition] = useTransition();
   const [status, setStatus] = useState<string | null>(null);
   const [fixerPublishNote, setFixerPublishNote] = useState<string | null>(null);
@@ -91,6 +94,8 @@ export function ScheduleDraftPanel({
         productionId,
         message,
         send,
+        reason,
+        notes,
         ...keepPath(),
       });
       if (!result.ok) {
@@ -313,6 +318,12 @@ export function ScheduleDraftPanel({
         ) : null}
 
         <div className="admin-draft-actions">
+          <FixReasonFields
+            reason={reason}
+            notes={notes}
+            onReason={setReason}
+            onNotes={setNotes}
+          />
           <button
             type="button"
             disabled={disabled || Boolean(quietMoveConfirm)}

@@ -858,6 +858,30 @@
   gap: var(--space-2);
 }
 
+.admin-fix-reason {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.admin-fix-reason-select,
+.admin-fix-reason-notes {
+  min-height: 44px;
+  max-width: 11rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-field);
+  background: var(--raised);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+}
+
+.admin-fix-reason-notes {
+  max-width: 12rem;
+}
+
 /* ------------------------------------------------ 5. Tabs + filter chips */
 
 .admin-list-nav {

@@ -220,13 +220,23 @@ export function coverageFromRuns(
   };
 }
 
-export async function setOfficialTourUrl(productionId: string, url: string): Promise<void> {
+export async function setOfficialTourUrl(
+  productionId: string,
+  url: string,
+  input: { setBy?: string; reason?: string; notes?: string } = {},
+): Promise<void> {
   if (!isUuid(productionId)) throw new Error("That show was not found.");
   const safe = httpsUrl(url);
   if (!safe) throw new Error("official tour url must be https");
   await serviceRest<unknown>("rpc/set_official_tour_url", {
     method: "POST",
-    body: JSON.stringify({ p_id: productionId, p_url: safe }),
+    body: JSON.stringify({
+      p_id: productionId,
+      p_url: safe,
+      p_set_by: input.setBy ?? null,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
+    }),
   });
 }
 
@@ -355,31 +365,20 @@ export async function loadFlaggedNights(): Promise<FlaggedNightSnapshot> {
   };
 }
 
-async function patchNight(id: string, body: Record<string, unknown>): Promise<void> {
-  try {
-    await serviceRest<unknown>(`catalog_performances?id=eq.${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: JSON.stringify(body),
-    });
-  } catch (error) {
-    if (!isMissingSchema(error) || !("duplicate_of" in body)) throw error;
-    const rest = Object.fromEntries(
-      Object.entries(body).filter(([key]) => key !== "duplicate_of"),
-    );
-    await serviceRest<unknown>(`catalog_performances?id=eq.${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: JSON.stringify(rest),
-    });
-  }
-}
-
 /** Clear the flag. The row stays, and chairs can see the night again. */
-export async function keepFlaggedNight(id: string): Promise<void> {
+export async function keepFlaggedNight(
+  id: string,
+  input: { setBy?: string; reason?: string; notes?: string } = {},
+): Promise<void> {
   if (!isUuid(id)) throw new Error("That night was not found.");
-  await patchNight(id, {
-    needs_review: false,
-    review_reason: null,
-    duplicate_of: null,
+  await serviceRest<unknown>("rpc/admin_keep_flagged_night", {
+    method: "POST",
+    body: JSON.stringify({
+      p_night_id: id,
+      p_set_by: input.setBy ?? null,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
+    }),
   });
 }
 
@@ -387,11 +386,19 @@ export async function keepFlaggedNight(id: string): Promise<void> {
  * Mark the night superseded. The row stays in the table.
  * Chairs hide review_reason = duplicate_of; nothing is deleted.
  */
-export async function hideFlaggedNight(id: string): Promise<void> {
+export async function hideFlaggedNight(
+  id: string,
+  input: { setBy?: string; reason?: string; notes?: string } = {},
+): Promise<void> {
   if (!isUuid(id)) throw new Error("That night was not found.");
-  await patchNight(id, {
-    needs_review: false,
-    review_reason: "duplicate_of",
+  await serviceRest<unknown>("rpc/admin_hide_flagged_night", {
+    method: "POST",
+    body: JSON.stringify({
+      p_night_id: id,
+      p_set_by: input.setBy ?? null,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
+    }),
   });
 }
 
@@ -459,30 +466,45 @@ export function normalizeSiteDomain(value: string): string | null {
 
 export async function updateVenueDetails(
   id: string,
-  input: { siteDomain: string; whatsOnUrl: string; platform: string },
+  input: {
+    siteDomain: string;
+    whatsOnUrl: string;
+    platform: string;
+    setBy?: string;
+    reason?: string;
+    notes?: string;
+  },
 ): Promise<void> {
   if (!isUuid(id)) throw new Error("That theatre was not found.");
   if (!isKnownPlatform(input.platform)) throw new Error("Pick a platform from the list.");
   const whatsOn = input.whatsOnUrl.trim();
   if (whatsOn && !httpsUrl(whatsOn)) throw new Error("official tour url must be https");
-  await serviceRest<unknown>(`catalog_venues?id=eq.${encodeURIComponent(id)}`, {
-    method: "PATCH",
+  await serviceRest<unknown>("rpc/admin_update_venue_details", {
+    method: "POST",
     body: JSON.stringify({
-      site_domain: normalizeSiteDomain(input.siteDomain),
-      whats_on_url: whatsOn ? httpsUrl(whatsOn) : null,
-      platform: input.platform,
-      updated_at: new Date().toISOString(),
+      p_venue_id: id,
+      p_site_domain: normalizeSiteDomain(input.siteDomain),
+      p_whats_on_url: whatsOn ? httpsUrl(whatsOn) : null,
+      p_platform: input.platform,
+      p_set_by: input.setBy ?? null,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
     }),
   });
 }
 
-export async function confirmVenue(id: string): Promise<void> {
+export async function confirmVenue(
+  id: string,
+  input: { setBy?: string; reason?: string; notes?: string } = {},
+): Promise<void> {
   if (!isUuid(id)) throw new Error("That theatre was not found.");
-  await serviceRest<unknown>(`catalog_venues?id=eq.${encodeURIComponent(id)}`, {
-    method: "PATCH",
+  await serviceRest<unknown>("rpc/admin_confirm_venue", {
+    method: "POST",
     body: JSON.stringify({
-      directory_status: "confirmed",
-      updated_at: new Date().toISOString(),
+      p_venue_id: id,
+      p_set_by: input.setBy ?? null,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
     }),
   });
 }
@@ -562,6 +584,9 @@ export async function applySourceOverride(input: {
   venueRunId?: string | null;
   productionId?: string | null;
   venueId?: string | null;
+  reason?: string;
+  notes?: string;
+  who?: string | null;
 }): Promise<void> {
   const url = httpsUrl(input.url);
   if (!url) throw new Error("official tour url must be https");
@@ -587,5 +612,8 @@ export async function applySourceOverride(input: {
     venue_id: venueId,
     note: note || null,
     set_by: null,
+    reason: input.reason ?? "other",
+    notes: (input.notes ?? note) || null,
+    who: input.who ?? null,
   });
 }

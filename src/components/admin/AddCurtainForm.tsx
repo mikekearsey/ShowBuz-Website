@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import { AdminChoiceCard } from "@/components/admin/AdminChoiceCard";
 import { StayPutForm } from "@/components/admin/StayPutForm";
 import { addCurtainAction } from "@/app/admin/actions";
+import { FixReasonFields } from "@/components/admin/FixReasonFields";
 import { londonYmd } from "@/lib/admin/london";
 
 /** One live curtain the Add form can copy town/address from. */
@@ -316,6 +317,7 @@ export function AddCurtainForm({
             onChange={(e) => setAddress(e.target.value)}
           />
         </label>
+        <FixReasonFields />
         <button type="submit">Add curtain</button>
       </StayPutForm>
 

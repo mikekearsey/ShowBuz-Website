@@ -1,5 +1,4 @@
 import { ADMIN_SOURCE, ADMIN_SUPPRESSED_SOURCE, LONDON_TZ } from "./constants";
-import { londonWallTimeToIso } from "./london";
 import { isMissingSchema } from "./schema";
 import { isHiddenTourStop } from "./tour-stop-correction";
 import type { TourCurtainStamp, TourTimesNeedStop } from "./tour-times";
@@ -487,33 +486,44 @@ export async function addCurtain(input: {
   venueName: string;
   venueCity: string;
   venueAddress: string;
+  setBy?: string;
+  reason?: string;
+  notes?: string;
 }): Promise<CatalogPerformance> {
-  const startsAt = londonWallTimeToIso(input.date, input.time);
-  const rows = await rest<CatalogPerformance[]>("catalog_performances", {
+  const rows = await rest<CatalogPerformance[]>("rpc/admin_add_catalog_curtain", {
     write: true,
     method: "POST",
     body: JSON.stringify({
-      production_id: input.productionId,
-      starts_at: startsAt,
-      venue_name: input.venueName.trim(),
-      venue_address: input.venueAddress.trim() || null,
-      venue_city: input.venueCity.trim() || null,
-      source: ADMIN_SOURCE,
+      p_production_id: input.productionId,
+      p_date: input.date,
+      p_time: input.time,
+      p_venue_name: input.venueName.trim(),
+      p_venue_city: input.venueCity.trim() || null,
+      p_venue_address: input.venueAddress.trim() || null,
+      p_set_by: input.setBy ?? null,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
     }),
   });
-  if (!rows[0]) throw new Error("Curtain was not saved.");
-  return rows[0];
+  const row = Array.isArray(rows) ? rows[0] : (rows as unknown as CatalogPerformance);
+  if (!row) throw new Error("Curtain was not saved.");
+  return row;
 }
 
-export async function suppressCurtain(id: string): Promise<void> {
-  await rest<CatalogPerformance[]>(
-    `catalog_performances?id=eq.${encodeURIComponent(id)}`,
-    {
-      write: true,
-      method: "PATCH",
-      body: JSON.stringify({ source: ADMIN_SUPPRESSED_SOURCE }),
-    },
-  );
+export async function suppressCurtain(
+  id: string,
+  input: { setBy?: string; reason?: string; notes?: string } = {},
+): Promise<void> {
+  await rest<unknown>("rpc/admin_suppress_catalog_curtain", {
+    write: true,
+    method: "POST",
+    body: JSON.stringify({
+      p_night_id: id,
+      p_set_by: input.setBy ?? null,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
+    }),
+  });
 }
 
 /** One diary row moved by admin_edit_curtain_time / move_linked_diary_curtains. */
@@ -557,6 +567,8 @@ export async function editCurtainTime(
   id: string,
   newTime: string,
   setBy: string | null,
+  reason?: string,
+  notes?: string,
 ): Promise<EditCurtainTimeResult> {
   const response = await fetch(`${supabaseUrl()}/rest/v1/rpc/admin_edit_curtain_time`, {
     method: "POST",
@@ -565,6 +577,8 @@ export async function editCurtainTime(
       p_catalog_performance_id: id,
       p_new_time: newTime,
       p_set_by: setBy,
+      p_reason: reason ?? "other",
+      p_notes: notes || null,
     }),
     cache: "no-store",
   });
@@ -590,63 +604,48 @@ export async function editCurtainTime(
   return JSON.parse(text) as EditCurtainTimeResult;
 }
 
-export async function restoreCurtain(id: string): Promise<void> {
-  await rest<CatalogPerformance[]>(
-    `catalog_performances?id=eq.${encodeURIComponent(id)}`,
-    {
-      write: true,
-      method: "PATCH",
-      body: JSON.stringify({ source: ADMIN_SOURCE }),
-    },
-  );
+export async function restoreCurtain(
+  id: string,
+  input: { setBy?: string; reason?: string; notes?: string } = {},
+): Promise<void> {
+  await rest<unknown>("rpc/admin_restore_catalog_curtain", {
+    write: true,
+    method: "POST",
+    body: JSON.stringify({
+      p_night_id: id,
+      p_set_by: input.setBy ?? null,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
+    }),
+  });
 }
 
 
 export async function confirmCatalogMonth(
   productionId: string,
   yearMonth: string,
-  performances: CatalogPerformance[],
+  _performances: CatalogPerformance[],
+  input: { setBy?: string; reason?: string; notes?: string } = {},
 ): Promise<{ lockedCurtains: number }> {
   if (!/^\d{4}-\d{2}$/.test(yearMonth)) {
     throw new Error("Month must be YYYY-MM.");
   }
-  const inMonth = performances.filter((row) => {
-    if (isSuppressed(row)) return false;
-    const ymd = new Intl.DateTimeFormat("en-CA", {
-      timeZone: LONDON_TZ,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date(row.starts_at));
-    return ymd.startsWith(yearMonth);
-  });
-
-  for (const row of inMonth) {
-    if (row.source === ADMIN_SOURCE) continue;
-    await rest<CatalogPerformance[]>(
-      `catalog_performances?id=eq.${encodeURIComponent(row.id)}`,
-      {
-        write: true,
-        method: "PATCH",
-        body: JSON.stringify({ source: ADMIN_SOURCE }),
-      },
-    );
-  }
-
-  const production = await getProduction(productionId);
-  if (!production) throw new Error("Production not found.");
-  const locked = new Set(production.admin_locked_months ?? []);
-  locked.add(yearMonth);
-  const months = [...locked].sort();
-  await rest<CatalogProduction[]>(
-    `catalog_productions?id=eq.${encodeURIComponent(productionId)}`,
+  const raw = await rest<{ locked_curtains?: number } | Array<{ locked_curtains?: number }>>(
+    "rpc/admin_confirm_catalog_month",
     {
       write: true,
-      method: "PATCH",
-      body: JSON.stringify({ admin_locked_months: months }),
+      method: "POST",
+      body: JSON.stringify({
+        p_production_id: productionId,
+        p_year_month: yearMonth,
+        p_set_by: input.setBy ?? null,
+        p_reason: input.reason ?? "other",
+        p_notes: input.notes || null,
+      }),
     },
   );
-  return { lockedCurtains: inMonth.length };
+  const row = Array.isArray(raw) ? raw[0] : raw;
+  return { lockedCurtains: Number(row?.locked_curtains) || 0 };
 }
 
 

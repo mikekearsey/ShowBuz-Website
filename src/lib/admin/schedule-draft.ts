@@ -802,12 +802,16 @@ export async function saveScheduleDraft(input: {
   message: string | null;
   setBy: string;
   send: boolean;
+  reason?: string;
+  notes?: string;
 }): Promise<SaveScheduleDraftResult> {
   const raw = await rpc<Record<string, unknown>>("admin_save_schedule_draft", {
     p_catalog_production_id: input.catalogProductionId,
     p_message: input.message,
     p_set_by: input.setBy,
     p_send: input.send,
+    p_reason: input.reason ?? "other",
+    p_notes: input.notes || null,
   });
   // R4 returns objects ({ show_id, performance_id, … }); keep the ids.
   const needsFixerPublish = Array.isArray(raw.needs_fixer_publish)
