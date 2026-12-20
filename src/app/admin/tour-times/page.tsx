@@ -150,6 +150,7 @@ export default async function AdminTourTimesPage({
   const tourTimesCount = snapshot.available
     ? snapshot.needsTimes.length +
       snapshot.robotDisagrees.length +
+      snapshot.officialChanged.length +
       snapshot.lookalikes.length +
       snapshot.venueJumps.length +
       snapshot.bookingUnreadable.length +
@@ -158,6 +159,7 @@ export default async function AdminTourTimesPage({
 
   const needs = snapshot.available ? snapshot.needsTimes : [];
   const disagrees = snapshot.available ? snapshot.robotDisagrees : [];
+  const officialChanged = snapshot.available ? snapshot.officialChanged : [];
   const lookalikes = snapshot.available ? snapshot.lookalikes : [];
   const venueJumps = snapshot.available ? snapshot.venueJumps : [];
   const bookingUnreadable = snapshot.available ? snapshot.bookingUnreadable : [];
@@ -401,6 +403,81 @@ export default async function AdminTourTimesPage({
                         adminTimes={row.adminTimes}
                         scrapedTimes={row.scrapedTimes}
                       />
+                    </div>
+                    <CheckForm runId={row.runId} />
+                    <TourStopCorrection
+                      runId={row.runId}
+                      productionId={row.productionId}
+                      showName={row.productionName}
+                      venueName={row.venueName}
+                      city={row.city}
+                      startDate={row.startDate}
+                      endDate={row.endDate}
+                      venues={venueChoices}
+                    />
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section
+            className="admin-tour-times-section"
+            aria-labelledby="tour-times-official"
+          >
+            <h2 id="tour-times-official">Official times changed</h2>
+            {officialChanged.length === 0 ? (
+              <p className="admin-footnote">No official time changes.</p>
+            ) : (
+              <div className="admin-tour-times-list">
+                {officialChanged.map((row) => (
+                  <article key={row.runId} className="admin-tour-times-card readonly">
+                    <header className="admin-tour-times-card-head">
+                      <div>
+                        <h3>
+                          <Link href={`/admin/shows/${row.productionId}`}>
+                            {row.productionName}
+                          </Link>
+                        </h3>
+                        <p className="admin-tour-times-meta">
+                          {venueLine(row.venueName, row.city)}
+                          {venueLine(row.venueName, row.city) ? " · " : ""}
+                          {formatStopDateRangeWithYear(row.startDate, row.endDate)}
+                        </p>
+                      </div>
+                      {row.sourceUrl ? (
+                        <a
+                          href={row.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="admin-tour-times-pill"
+                        >
+                          Open source
+                        </a>
+                      ) : row.boxOfficeUrl ? (
+                        <a
+                          href={row.boxOfficeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="admin-tour-times-pill"
+                        >
+                          Open box office
+                        </a>
+                      ) : null}
+                    </header>
+                    <div className="admin-tour-times-compare">
+                      <div>
+                        <p className="admin-tour-times-compare-label">Admin times</p>
+                        <p>{formatCurtainPreviewFull(row.adminTimes)}</p>
+                      </div>
+                      <div>
+                        <p className="admin-tour-times-compare-label">Old official times</p>
+                        <p>{formatCurtainPreviewFull(row.snapshotTimes)}</p>
+                      </div>
+                      <div>
+                        <p className="admin-tour-times-compare-label">New official times</p>
+                        <p>{formatCurtainPreviewFull(row.scrapedTimes)}</p>
+                      </div>
                     </div>
                     <CheckForm runId={row.runId} />
                     <TourStopCorrection

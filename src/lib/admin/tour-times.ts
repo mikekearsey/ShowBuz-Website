@@ -79,6 +79,7 @@ export type TourTimesSnapshot =
       available: true;
       needsTimes: TourTimesNeedStop[];
       robotDisagrees: TourTimesDisagree[];
+      officialChanged: Array<TourTimesDisagree & { snapshotTimes: TourCurtainStamp[] }>;
       lookalikes: TourTimesFlag[];
       venueJumps: TourTimesFlag[];
       bookingUnreadable: TourTimesFlag[];
@@ -206,6 +207,7 @@ export async function loadTourTimesTabCount(weeks = 8): Promise<number | null> {
     return (
       snap.needsTimes.length +
       snap.robotDisagrees.length +
+      snap.officialChanged.length +
       snap.lookalikes.length +
       snap.venueJumps.length +
       snap.bookingUnreadable.length +

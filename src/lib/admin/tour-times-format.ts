@@ -130,6 +130,7 @@ export function futureCurtainDisagreement(
 export const TOUR_ATTENTION_GROUPS = [
   "needs_times",
   "robot_disagrees",
+  "official_changed",
   "lookalike",
   "venue_jump",
   "booking_unreadable",
@@ -184,6 +185,10 @@ export type AttentionDisagree = {
   sourceUrl: string | null;
 };
 
+export type AttentionOfficialChange = AttentionDisagree & {
+  snapshotTimes: TourCurtainStamp[];
+};
+
 export type AttentionFlag = {
   runId: string;
   productionId: string;
@@ -200,6 +205,7 @@ export type AttentionFlag = {
 export type AttentionSplit = {
   needsTimes: AttentionNeed[];
   robotDisagrees: AttentionDisagree[];
+  officialChanged: AttentionOfficialChange[];
   lookalikes: AttentionFlag[];
   venueJumps: AttentionFlag[];
   bookingUnreadable: AttentionFlag[];
@@ -250,6 +256,7 @@ export function splitAttentionRows(
 ): AttentionSplit {
   const needsTimes: AttentionNeed[] = [];
   const robotDisagrees: AttentionDisagree[] = [];
+  const officialChanged: AttentionOfficialChange[] = [];
   const lookalikes: AttentionFlag[] = [];
   const venueJumps: AttentionFlag[] = [];
   const bookingUnreadable: AttentionFlag[] = [];
@@ -299,6 +306,23 @@ export function splitAttentionRows(
       });
       continue;
     }
+    if (row.group === "official_changed") {
+      officialChanged.push({
+        runId: row.run_id,
+        productionId: row.production_id,
+        productionName: row.production_name?.trim() || "Tour",
+        venueName: row.venue_name?.trim() || "",
+        city: row.city?.trim() || "",
+        startDate: row.start_date ?? "",
+        endDate: row.end_date ?? "",
+        boxOfficeUrl: row.box_office_url,
+        adminTimes: asStamps(row.admin_times),
+        snapshotTimes: asStamps(row.nights),
+        scrapedTimes: asStamps(row.scraped_times),
+        sourceUrl: row.source_url,
+      });
+      continue;
+    }
     const flag = flagFromRow(row);
     if (!flag) continue;
     if (row.group === "lookalike") lookalikes.push(flag);
@@ -310,6 +334,7 @@ export function splitAttentionRows(
   return {
     needsTimes,
     robotDisagrees,
+    officialChanged,
     lookalikes,
     venueJumps,
     bookingUnreadable,
