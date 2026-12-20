@@ -6,6 +6,7 @@ import {
   restoreCurtainAction,
 } from "../../actions";
 import { AddCurtainForm } from "@/components/admin/AddCurtainForm";
+import { FixReasonFields } from "@/components/admin/FixReasonFields";
 import { CurtainRow } from "@/components/admin/CurtainRow";
 import { OfficialTourLink } from "@/components/admin/OfficialTourLink";
 import { RefreshScrapeDialog } from "@/components/admin/RefreshScrapeDialog";
@@ -599,6 +600,7 @@ export default async function AdminShowPage({
             {selectedVenue ? (
               <input type="hidden" name="venue" value={selectedVenue.id} />
             ) : null}
+            {monthConfirmed ? null : <FixReasonFields />}
             <button type="submit" className="admin-ghost" disabled={monthConfirmed}>
               {monthConfirmed ? "Month confirmed" : "Confirm month"}
             </button>
@@ -872,6 +874,7 @@ export default async function AdminShowPage({
                     {selectedVenue ? (
                       <input type="hidden" name="venue" value={selectedVenue.id} />
                     ) : null}
+                    <FixReasonFields />
                     <button type="submit" className="admin-tiny">
                       Restore
                     </button>

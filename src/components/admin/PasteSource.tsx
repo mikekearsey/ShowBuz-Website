@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { applySourceOverrideAction, previewSourceAction } from "@/app/admin/actions";
 import { formatAdminDate } from "@/lib/admin/london";
 import { previewSourceLabel } from "@/lib/admin/labels";
+import { FixReasonFields } from "@/components/admin/FixReasonFields";
 
 export type PasteStop = {
   city: string;
@@ -40,6 +41,7 @@ export function PasteSource({
   const [open, setOpen] = useState(!collapsed || Boolean(initialPreview));
   const [url, setUrl] = useState(initialPreview?.url ?? "");
   const [note, setNote] = useState("");
+  const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<PreviewState | null>(initialPreview);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -70,6 +72,8 @@ export function PasteSource({
         venueRunId,
         productionId,
         venueId,
+        reason,
+        notes: note,
       });
       if (!result.ok) {
         setError(result.error);
@@ -114,15 +118,7 @@ export function PasteSource({
           setSaved(false);
         }}
       />
-      <input
-        type="text"
-        className="admin-inline-input"
-        value={note}
-        maxLength={500}
-        placeholder="Optional note"
-        aria-label="Optional note"
-        onChange={(event) => setNote(event.target.value)}
-      />
+      <FixReasonFields reason={reason} notes={note} onReason={setReason} onNotes={setNote} />
       <div className="admin-inline-actions">
         <button type="button" className="admin-tiny" onClick={check} disabled={pending || !url.trim()}>
           {pending && !previewMatches ? "Checking…" : "Check"}

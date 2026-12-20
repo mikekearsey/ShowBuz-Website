@@ -223,6 +223,8 @@ export async function checkTourStop(input: {
   runId: string;
   setBy: string;
   date?: string | null;
+  reason?: string;
+  notes?: string;
 }): Promise<void> {
   await serviceRest<unknown>("rpc/admin_check_tour_stop", {
     method: "POST",
@@ -230,6 +232,8 @@ export async function checkTourStop(input: {
       p_run_id: input.runId,
       p_set_by: input.setBy,
       p_date: input.date ?? null,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
     }),
   });
 }
@@ -246,20 +250,34 @@ export async function fetchTourStopAttachmentCounts(
 export async function removeTourStop(input: {
   runId: string;
   setBy: string;
+  reason?: string;
+  notes?: string;
 }): Promise<Record<string, unknown>> {
   return serviceRest<Record<string, unknown>>("rpc/admin_remove_tour_stop", {
     method: "POST",
-    body: JSON.stringify({ p_run_id: input.runId, p_set_by: input.setBy }),
+    body: JSON.stringify({
+      p_run_id: input.runId,
+      p_set_by: input.setBy,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
+    }),
   });
 }
 
 export async function restoreTourStop(input: {
   runId: string;
   setBy: string;
+  reason?: string;
+  notes?: string;
 }): Promise<Record<string, unknown>> {
   return serviceRest<Record<string, unknown>>("rpc/admin_restore_tour_stop", {
     method: "POST",
-    body: JSON.stringify({ p_run_id: input.runId, p_set_by: input.setBy }),
+    body: JSON.stringify({
+      p_run_id: input.runId,
+      p_set_by: input.setBy,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
+    }),
   });
 }
 
@@ -267,6 +285,8 @@ export async function changeTourStopVenue(input: {
   runId: string;
   venueId: string;
   setBy: string;
+  reason?: string;
+  notes?: string;
 }): Promise<Record<string, unknown>> {
   return serviceRest<Record<string, unknown>>("rpc/admin_change_tour_stop_venue", {
     method: "POST",
@@ -274,6 +294,8 @@ export async function changeTourStopVenue(input: {
       p_run_id: input.runId,
       p_venue_id: input.venueId,
       p_set_by: input.setBy,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
     }),
   });
 }
@@ -288,6 +310,8 @@ export async function changeTourStopDates(input: {
   startDate: string;
   endDate: string;
   setBy: string;
+  reason?: string;
+  notes?: string;
 }): Promise<Record<string, unknown>> {
   return serviceRest<Record<string, unknown>>("rpc/admin_change_tour_stop_dates", {
     method: "POST",
@@ -296,6 +320,8 @@ export async function changeTourStopDates(input: {
       p_start: input.startDate,
       p_end: input.endDate,
       p_set_by: input.setBy,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
     }),
   });
 }
@@ -323,6 +349,8 @@ export async function addTourStop(input: {
   startDate: string;
   endDate: string;
   setBy: string;
+  reason?: string;
+  notes?: string;
 }): Promise<Record<string, unknown>> {
   return serviceRest<Record<string, unknown>>("rpc/admin_add_tour_stop", {
     method: "POST",
@@ -332,6 +360,8 @@ export async function addTourStop(input: {
       p_start: input.startDate,
       p_end: input.endDate,
       p_set_by: input.setBy,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
     }),
   });
 }
@@ -340,6 +370,8 @@ export async function setTourStopTimes(input: {
   runId: string;
   datesTimes: TourCurtainStamp[];
   setBy: string;
+  reason?: string;
+  notes?: string;
 }): Promise<void> {
   await serviceRest<unknown>("rpc/admin_set_tour_stop_times", {
     method: "POST",
@@ -349,6 +381,8 @@ export async function setTourStopTimes(input: {
       p_new_start: null,
       p_new_end: null,
       p_set_by: input.setBy,
+      p_reason: input.reason ?? "other",
+      p_notes: input.notes || null,
     }),
   });
 }

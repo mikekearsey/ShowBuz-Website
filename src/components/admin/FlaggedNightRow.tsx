@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { hideFlaggedNightAction, keepFlaggedNightAction } from "@/app/admin/actions";
+import { FixReasonFields } from "@/components/admin/FixReasonFields";
 import { PasteSource } from "@/components/admin/PasteSource";
 import { formatAdminDate, formatLondonTime } from "@/lib/admin/london";
 import { reviewReasonLabel } from "@/lib/admin/labels";
@@ -58,6 +59,7 @@ export function FlaggedNightRow({
             <input key={id} type="hidden" name="nightId" value={id} />
           ))}
           <input type="hidden" name="productionId" value={productionId} />
+          <FixReasonFields />
           <button type="submit" className="admin-tiny">
             Keep
           </button>
@@ -69,6 +71,7 @@ export function FlaggedNightRow({
             ))}
             <input type="hidden" name="productionId" value={productionId} />
             <p>{hideQuestion}</p>
+            <FixReasonFields />
             <button type="submit" className="admin-compact">
               Hide
             </button>

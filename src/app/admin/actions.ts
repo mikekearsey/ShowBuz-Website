@@ -82,6 +82,7 @@ import {
   sameTheatreMergeConfirm,
   type TourStopAttachmentPreview,
 } from "@/lib/admin/tour-stop-correction";
+import { fixReasonFromForm, parseFixNotes, parseFixReason } from "@/lib/admin/fix-reason";
 
 // Every exported admin action must call requireAdminAccess() first,
 // apart from loginAction and logoutAction.
@@ -259,6 +260,7 @@ export async function addCurtainAction(formData: FormData): Promise<string> {
   const venueCityPosted = String(formData.get("venueCity") ?? "");
   const venueAddress = String(formData.get("venueAddress") ?? "");
   const venueRunId = String(formData.get("venue") ?? "").trim();
+  const fix = fixReasonFromForm(formData);
   // Land on the month of the date just typed, not the show's first month.
   const keep = {
     month: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(0, 7) : undefined,
@@ -335,6 +337,9 @@ export async function addCurtainAction(formData: FormData): Promise<string> {
       venueName,
       venueCity,
       venueAddress,
+      setBy: email || "admin-site",
+      reason: fix.reason,
+      notes: fix.notes,
     });
   } catch {
     return showPagePath(productionId, { error: "curtain" }, keep);
@@ -345,6 +350,8 @@ export async function addCurtainAction(formData: FormData): Promise<string> {
         runId: venueRunId,
         setBy: email || "admin-site",
         date,
+        reason: fix.reason,
+        notes: fix.notes,
       });
     } catch {
       /* The curtain is saved. Checked can still be pressed on Tour times. */
@@ -357,12 +364,15 @@ export async function checkTourStopAction(formData: FormData): Promise<void> {
   const { email } = await requireAdminAccess();
   const runId = String(formData.get("runId") ?? "").trim();
   const date = String(formData.get("date") ?? "").trim();
+  const fix = fixReasonFromForm(formData);
   if (!isUuid(runId)) redirect("/admin/tour-times?error=check");
   try {
     await checkTourStop({
       runId,
       setBy: email || "admin-site",
       date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
+      reason: fix.reason,
+      notes: fix.notes,
     });
   } catch {
     redirect("/admin/tour-times?error=check");
@@ -380,6 +390,7 @@ export async function deleteCurtainAction(formData: FormData): Promise<string> {
     month: String(formData.get("month") ?? "").trim(),
     venue: String(formData.get("venue") ?? "").trim(),
   };
+  const fix = fixReasonFromForm(formData);
   if (!productionId || (!curtainId && !clientKey)) {
     redirect("/admin");
   }
@@ -413,7 +424,11 @@ export async function deleteCurtainAction(formData: FormData): Promise<string> {
   }
 
   try {
-    await suppressCurtain(curtainId);
+    await suppressCurtain(curtainId, {
+      setBy: email || "admin-site",
+      reason: fix.reason,
+      notes: fix.notes,
+    });
   } catch {
     return showPagePath(productionId, { error: "delete" }, keep);
   }
@@ -431,6 +446,7 @@ export async function editCurtainTimeAction(formData: FormData): Promise<string>
     month: String(formData.get("month") ?? "").trim(),
     venue: String(formData.get("venue") ?? "").trim(),
   };
+  const fix = fixReasonFromForm(formData);
   if (!productionId || !curtainId) {
     redirect("/admin");
   }
@@ -439,7 +455,13 @@ export async function editCurtainTimeAction(formData: FormData): Promise<string>
   }
   try {
     // Same RPC always — SQL writes to the draft when the switch is ON.
-    const result = await editCurtainTime(curtainId, newTime, email || "admin-site");
+    const result = await editCurtainTime(
+      curtainId,
+      newTime,
+      email || "admin-site",
+      fix.reason,
+      fix.notes,
+    );
     if (result.draft) {
       return showPagePath(productionId, { ok: "draft_edit" }, keep, {
         new: formatLondonTime(result.new_starts_at),
@@ -479,6 +501,7 @@ export async function restoreCurtainAction(formData: FormData): Promise<string> 
     month: String(formData.get("month") ?? "").trim(),
     venue: String(formData.get("venue") ?? "").trim(),
   };
+  const fix = fixReasonFromForm(formData);
   if (!productionId || !curtainId) {
     redirect("/admin");
   }
@@ -502,7 +525,11 @@ export async function restoreCurtainAction(formData: FormData): Promise<string> 
   }
 
   try {
-    await restoreCurtain(curtainId);
+    await restoreCurtain(curtainId, {
+      setBy: email || "admin-site",
+      reason: fix.reason,
+      notes: fix.notes,
+    });
   } catch {
     return showPagePath(productionId, { error: "restore" }, keep);
   }
@@ -510,9 +537,10 @@ export async function restoreCurtainAction(formData: FormData): Promise<string> 
 }
 
 export async function confirmMonthAction(formData: FormData): Promise<string> {
-  await requireAdminAccess();
+  const { email } = await requireAdminAccess();
   const productionId = String(formData.get("productionId") ?? "");
   const yearMonth = String(formData.get("yearMonth") ?? "");
+  const fix = fixReasonFromForm(formData);
   if (!productionId || !/^\d{4}-\d{2}$/.test(yearMonth)) {
     redirect("/admin");
   }
@@ -523,7 +551,11 @@ export async function confirmMonthAction(formData: FormData): Promise<string> {
   };
   try {
     const performances = await listPerformances(productionId);
-    await confirmCatalogMonth(productionId, yearMonth, performances);
+    await confirmCatalogMonth(productionId, yearMonth, performances, {
+      setBy: email || "admin-site",
+      reason: fix.reason,
+      notes: fix.notes,
+    });
   } catch {
     return showPagePath(productionId, { error: "confirm" }, keep);
   }
@@ -625,10 +657,16 @@ export async function refreshShowWithProgress(
 export async function setOfficialTourUrlAction(
   productionId: string,
   url: string,
+  reason?: string,
+  notes?: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    await requireAdminAccess();
-    await setOfficialTourUrl(productionId, url);
+    const { email } = await requireAdminAccess();
+    await setOfficialTourUrl(productionId, url, {
+      setBy: email || "admin-site",
+      reason: parseFixReason(reason),
+      notes: parseFixNotes(notes),
+    });
   } catch (error) {
     if (isNextRedirectError(error)) throw error;
     return { ok: false, error: plainAdminError(error) };
@@ -682,10 +720,17 @@ export async function applySourceOverrideAction(input: {
   venueRunId?: string | null;
   productionId?: string | null;
   venueId?: string | null;
+  reason?: string;
+  notes?: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    await requireAdminAccess();
-    await applySourceOverride(input);
+    const { email } = await requireAdminAccess();
+    await applySourceOverride({
+      ...input,
+      reason: parseFixReason(input.reason),
+      notes: parseFixNotes(input.notes ?? input.note),
+      who: email || "admin-site",
+    });
   } catch (error) {
     if (isNextRedirectError(error)) throw error;
     return { ok: false, error: plainAdminError(error) };
@@ -704,12 +749,19 @@ function flaggedNightIds(formData: FormData): string[] {
 }
 
 export async function keepFlaggedNightAction(formData: FormData) {
-  await requireAdminAccess();
+  const { email } = await requireAdminAccess();
   const ids = flaggedNightIds(formData);
   const productionId = String(formData.get("productionId") ?? "");
+  const fix = fixReasonFromForm(formData);
   if (ids.length === 0) redirect("/admin/look?error=keep");
   try {
-    for (const id of ids) await keepFlaggedNight(id);
+    for (const id of ids) {
+      await keepFlaggedNight(id, {
+        setBy: email || "admin-site",
+        reason: fix.reason,
+        notes: fix.notes,
+      });
+    }
   } catch {
     redirect("/admin/look?error=keep");
   }
@@ -719,12 +771,19 @@ export async function keepFlaggedNightAction(formData: FormData) {
 }
 
 export async function hideFlaggedNightAction(formData: FormData) {
-  await requireAdminAccess();
+  const { email } = await requireAdminAccess();
   const ids = flaggedNightIds(formData);
   const productionId = String(formData.get("productionId") ?? "");
+  const fix = fixReasonFromForm(formData);
   if (ids.length === 0) redirect("/admin/look?error=hide");
   try {
-    for (const id of ids) await hideFlaggedNight(id);
+    for (const id of ids) {
+      await hideFlaggedNight(id, {
+        setBy: email || "admin-site",
+        reason: fix.reason,
+        notes: fix.notes,
+      });
+    }
   } catch {
     redirect("/admin/look?error=hide");
   }
@@ -738,10 +797,17 @@ export async function updateVenueAction(input: {
   siteDomain: string;
   whatsOnUrl: string;
   platform: string;
+  reason?: string;
+  notes?: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    await requireAdminAccess();
-    await updateVenueDetails(input.id, input);
+    const { email } = await requireAdminAccess();
+    await updateVenueDetails(input.id, {
+      ...input,
+      setBy: email || "admin-site",
+      reason: parseFixReason(input.reason),
+      notes: parseFixNotes(input.notes),
+    });
   } catch (error) {
     if (isNextRedirectError(error)) throw error;
     return { ok: false, error: plainAdminError(error) };
@@ -751,11 +817,16 @@ export async function updateVenueAction(input: {
 }
 
 export async function confirmVenueAction(formData: FormData) {
-  await requireAdminAccess();
+  const { email } = await requireAdminAccess();
   const id = String(formData.get("venueId") ?? "");
+  const fix = fixReasonFromForm(formData);
   if (!isUuid(id)) redirect("/admin/venues?error=confirm");
   try {
-    await confirmVenue(id);
+    await confirmVenue(id, {
+      setBy: email || "admin-site",
+      reason: fix.reason,
+      notes: fix.notes,
+    });
   } catch {
     redirect("/admin/venues?error=confirm");
   }
@@ -797,13 +868,20 @@ export async function previewTourStopRemovalAction(input: {
 export async function removeTourStopAction(input: {
   runId: string;
   productionId?: string;
+  reason?: string;
+  notes?: string;
 }): Promise<{ ok: true; draft: boolean } | { ok: false; error: string }> {
   try {
     const { email } = await requireAdminAccess();
     if (!isUuid(input.runId)) {
       return { ok: false, error: "That stop could not be found." };
     }
-    const result = await removeTourStop({ runId: input.runId, setBy: email });
+    const result = await removeTourStop({
+      runId: input.runId,
+      setBy: email,
+      reason: parseFixReason(input.reason),
+      notes: parseFixNotes(input.notes),
+    });
     revalidateTourStopPages(input.productionId);
     return { ok: true, draft: result.draft === true };
   } catch (error) {
@@ -815,13 +893,20 @@ export async function removeTourStopAction(input: {
 export async function restoreTourStopAction(input: {
   runId: string;
   productionId?: string;
+  reason?: string;
+  notes?: string;
 }): Promise<{ ok: true; draft: boolean } | { ok: false; error: string }> {
   try {
     const { email } = await requireAdminAccess();
     if (!isUuid(input.runId)) {
       return { ok: false, error: "That stop could not be found." };
     }
-    const result = await restoreTourStop({ runId: input.runId, setBy: email });
+    const result = await restoreTourStop({
+      runId: input.runId,
+      setBy: email,
+      reason: parseFixReason(input.reason),
+      notes: parseFixNotes(input.notes),
+    });
     revalidateTourStopPages(input.productionId);
     return { ok: true, draft: result.draft === true };
   } catch (error) {
@@ -835,6 +920,8 @@ export async function addTourStopAction(input: {
   venueId: string;
   startDate: string;
   endDate: string;
+  reason?: string;
+  notes?: string;
 }): Promise<{ ok: true; draft: boolean } | { ok: false; error: string }> {
   try {
     const { email } = await requireAdminAccess();
@@ -849,6 +936,8 @@ export async function addTourStopAction(input: {
       startDate: input.startDate.trim(),
       endDate: input.endDate.trim(),
       setBy: email,
+      reason: parseFixReason(input.reason),
+      notes: parseFixNotes(input.notes),
     });
     revalidateTourStopPages(input.productionId);
     return { ok: true, draft: result.draft === true };
@@ -862,6 +951,8 @@ export async function changeTourStopVenueAction(input: {
   runId: string;
   venueId: string;
   productionId?: string;
+  reason?: string;
+  notes?: string;
 }): Promise<{ ok: true; draft: boolean } | { ok: false; error: string }> {
   try {
     const { email } = await requireAdminAccess();
@@ -872,6 +963,8 @@ export async function changeTourStopVenueAction(input: {
       runId: input.runId,
       venueId: input.venueId,
       setBy: email,
+      reason: parseFixReason(input.reason),
+      notes: parseFixNotes(input.notes),
     });
     revalidateTourStopPages(input.productionId);
     return { ok: true, draft: result.draft === true };
@@ -956,6 +1049,8 @@ export async function changeTourStopDatesAction(input: {
   }[];
   venueName?: string;
   city?: string;
+  reason?: string;
+  notes?: string;
 }): Promise<{ ok: true; draft: boolean } | { ok: false; error: string }> {
   try {
     const { email } = await requireAdminAccess();
@@ -976,6 +1071,8 @@ export async function changeTourStopDatesAction(input: {
       startDate: input.startDate.trim(),
       endDate: input.endDate.trim(),
       setBy: email,
+      reason: parseFixReason(input.reason),
+      notes: parseFixNotes(input.notes),
     });
     revalidateTourStopPages(input.productionId);
     return { ok: true, draft: result.draft === true };
@@ -990,6 +1087,8 @@ export async function saveTourStopTimesAction(input: {
   /** The stop's show. Only used to refresh that show's page after the save. */
   productionId?: string;
   datesTimes: TourCurtainStamp[];
+  reason?: string;
+  notes?: string;
 }): Promise<{ ok: true; draft?: boolean } | { ok: false; error: string }> {
   let draftMode = false;
   try {
@@ -1019,6 +1118,8 @@ export async function saveTourStopTimesAction(input: {
         time: stamp.time.trim(),
       })),
       setBy: email,
+      reason: parseFixReason(input.reason),
+      notes: parseFixNotes(input.notes),
     });
   } catch (error) {
     if (isNextRedirectError(error)) throw error;
@@ -1039,6 +1140,8 @@ export async function saveScheduleDraftAction(input: {
   send: boolean;
   month?: string;
   venue?: string;
+  reason?: string;
+  notes?: string;
 }): Promise<
   | {
       ok: true;
@@ -1072,6 +1175,8 @@ export async function saveScheduleDraftAction(input: {
       message: input.message?.trim() || null,
       setBy: email || "admin-site",
       send: input.send,
+      reason: parseFixReason(input.reason),
+      notes: parseFixNotes(input.notes),
     });
     revalidatePath(`/admin/shows/${input.productionId}`);
     revalidatePath("/admin/tour-times");

@@ -6,6 +6,7 @@ import {
   editCurtainTimeAction,
 } from "@/app/admin/actions";
 import { AdminChoiceCard } from "@/components/admin/AdminChoiceCard";
+import { FixReasonFields } from "@/components/admin/FixReasonFields";
 import { StayPutForm } from "@/components/admin/StayPutForm";
 import { CircleX } from "@/components/icons/CircleX";
 import {
@@ -163,6 +164,7 @@ export function CurtainRow({
               {returnVenue ? (
                 <input type="hidden" name="venue" value={returnVenue} />
               ) : null}
+              <FixReasonFields />
               <button
                 type="button"
                 className="admin-curtain-remove-pill"
@@ -199,6 +201,7 @@ export function CurtainRow({
               ) : null}
               {returnMonth ? <input type="hidden" name="month" value={returnMonth} /> : null}
               {returnVenue ? <input type="hidden" name="venue" value={returnVenue} /> : null}
+              <FixReasonFields />
               <button type="submit" className="admin-curtain-remove-pill">
                 Remove
               </button>

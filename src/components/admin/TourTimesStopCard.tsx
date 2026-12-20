@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { saveTourStopTimesAction } from "@/app/admin/actions";
+import { FixReasonFields } from "@/components/admin/FixReasonFields";
 import { TourStopCorrection } from "@/components/admin/TourStopCorrection";
 import {
   curtainSaveNeedsOneError,
@@ -225,6 +226,8 @@ export function TourTimesStopCard({
   draftBoxSource?: BoxSource;
 }) {
   const router = useRouter();
+  const [reason, setReason] = useState("");
+  const [notes, setNotes] = useState("");
   // Waiting stop → draft-effective window/nights; otherwise the live stop.
   const boxSource = useMemo<BoxSource>(
     () =>
@@ -382,6 +385,8 @@ export function TourTimesStopCard({
         runId: stop.runId,
         productionId: stop.productionId,
         datesTimes: stamps,
+        reason,
+        notes,
       });
       if (!result.ok) {
         setError(result.error);
@@ -557,6 +562,12 @@ export function TourTimesStopCard({
       ) : null}
 
       <div className="admin-tour-times-actions">
+        <FixReasonFields
+          reason={reason}
+          notes={notes}
+          onReason={setReason}
+          onNotes={setNotes}
+        />
         <button
           type="button"
           className="admin-tour-times-pill solid"
