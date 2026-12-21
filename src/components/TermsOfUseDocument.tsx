@@ -9,7 +9,7 @@ export function TermsOfUseDocument() {
     <article className="legal-doc">
       <h1>ShowBuz Terms of Use</h1>
       <p className="meta">
-        Effective date: September 1, 2026 · Last updated: November 13, 2026
+        Effective date: September 1, 2026 · Last updated: December 21, 2026
       </p>
 
       <p>
@@ -56,7 +56,9 @@ export function TermsOfUseDocument() {
         contacted — and for complying with applicable data protection and
         electronic communications law when doing so. We provide the tool; how you
         use it with respect to third parties&apos; personal data is your
-        responsibility.
+        responsibility. ShowBuz also uses those details to run booking and
+        matching. If a dep later joins with the same proven mobile or confirmed
+        email, ShowBuz can connect that chair to the account.
       </p>
 
       <div className="important">
