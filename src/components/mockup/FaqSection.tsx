@@ -8,10 +8,6 @@ const answers = [
     a: "It's iPhone only for now. Friends on Android can answer on WhatsApp, and it all works the same.",
   },
   {
-    q: "I need someone in forty minutes!",
-    a: "Pick up the phone! ShowBuz is for planning ahead, not a mad dash before the half.",
-  },
-  {
     q: "Is this replacing the band chat?",
     a: "No. Keep that on WhatsApp for the chat and the jokes. ShowBuz keeps the bookings straight.",
   },

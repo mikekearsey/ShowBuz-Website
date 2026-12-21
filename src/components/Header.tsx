@@ -15,9 +15,6 @@ export function Header() {
           className="flex items-center gap-phi-8 text-sm font-medium text-muted sm:gap-phi-13"
           aria-label="Primary"
         >
-          <Link href="/#chairs" className="hidden h-phi-55 items-center transition hover:text-foreground sm:inline-flex">
-            For chairs
-          </Link>
           <Link href="/guide" className="hidden h-phi-55 items-center transition hover:text-foreground sm:inline-flex">
             Guide
           </Link>
