@@ -66,7 +66,7 @@ export const clashShot: Shot = {
 export const requestsShot: Shot = {
   ...guide,
   src: "/guide/45-dep-current.webp",
-  alt: "Bookings. A booking to accept for High Tides on 18 November at 19:30, and an availability request for Friday 6 November at 19:30.",
+  alt: "Requests. A booking to accept for High Tides on 18 November at 19:30, and an availability request for Friday 6 November at 19:30.",
 };
 
 export const widgetShot: Shot = {
