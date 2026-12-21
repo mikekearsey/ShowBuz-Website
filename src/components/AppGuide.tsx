@@ -36,7 +36,7 @@ const guides: Guide[] = [
     title: "Getting started",
     steps: [
       step(
-        "One app, one login. Chair a show, cover other people’s, or both. Jump to your part below: chair, dep, or fixer.",
+        "One app, one login. Chair a show, cover other people’s, or both. Jump to your part below: chair or dep.",
       ),
       step(
         "Create an account. Under “I am a…”, pick Chair or Dep. You can add the other later.",
@@ -269,9 +269,6 @@ const guides: Guide[] = [
       step(
         "On that card, Sick is the medical case and Holiday is the plane. Only one can be on. The card then says “as sick” or “as holiday”. Marks save when you send. A holiday day keeps a plane in the corner. A past Confirmed off can still be marked. Reset show clears the day off.",
       ),
-      step(
-        "Settings → Email to fixer is the day-off letter. Slot words stay in capitals: CHAIR HOLDER, FIXER, SHOW, DEP, PHONE, DATES. Example of new template fills them with this show’s real names.",
-      ),
     ],
   },
   {
@@ -320,10 +317,10 @@ const guides: Guide[] = [
         "The invoice arrives by email, PDF attached, from the dep’s name as “{Name} via ShowBuz”. ShowBuz doesn’t mark it paid. You pay from your own bank.",
       ),
       step(
-        "Fees sit on the show: Settings, the show, Invoicing. Fee per show, Onstage fee, Costume fee. Sundays and bank holidays pay 2× the show fee. Onstage and costume are not doubled. “For VAT-registered deps” can hold different fees. Fill Fixer, Fixer email and Fixer phone if invoices should go there.",
+        "Fees sit on the show: Settings, the show, Invoicing. Fee per show, Onstage fee, Costume fee. Sundays and bank holidays pay 2× the show fee. Onstage and costume are not doubled. “For VAT-registered deps” can hold different fees.",
       ),
       step(
-        "Who gets the invoice is worked out for you. Tick “Send all dep invoices to the fixer / production company” to send every dep invoice there. Leave it off: deps invoice you, unless you’re not VAT registered and they are — then they invoice the fixer.",
+        "Who gets the invoice is worked out for you.",
       ),
       step(
         "Export is Settings → Payment & Invoicing. Chair only: Export Show Data. Chair and dep: Export Data. Data Type: Depped Dates, Dep Invoices, or My Invoices. Invoice types can go to Xero, with the PDFs.",
@@ -381,22 +378,6 @@ const guides: Guide[] = [
     ],
   },
   {
-    id: "for-fixers",
-    where: "Fixer",
-    title: "For fixers",
-    steps: [
-      step(
-        "Fixers use the website, not the iPhone app. After email and password you enter the 6-digit code from your authenticator for ShowBuz Fixer. First time, set that up under Two-step sign-in.",
-      ),
-      step(
-        "Home, Workbook, Schedule, Orch, Deps, Players, Alerts, Rules, Stats, Settings. Workbook holds the production, including your Phone. Schedule is the draft diary: Save changes and send, or Save without sending. Day-offs are approved from the show.",
-      ),
-      step(
-        "Dep invoices that come to you arrive by email, PDF attached, from the dep’s name as “{Name} via ShowBuz”. Stats → Invoices due is the list of what’s still open.",
-      ),
-    ],
-  },
-  {
     id: "settings-widget",
     where: "Everyone",
     title: "Settings, widget, messages",
@@ -450,7 +431,7 @@ export function AppGuide() {
         <div className="app-guide-intro">
           <h1>How to use ShowBuz</h1>
           <p className="intro">
-            Chair, dep, or fixer — jump to your part. Deps without the app can
+            Chair or dep — jump to your part. Deps without the app can
             still answer on WhatsApp. That updates the diary.
           </p>
         </div>
