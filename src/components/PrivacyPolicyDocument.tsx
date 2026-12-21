@@ -11,7 +11,7 @@ export function PrivacyPolicyDocument() {
     <article className="legal-doc">
       <h1>ShowBuz Privacy Policy</h1>
       <p className="meta">
-        Effective date: September 1, 2026 · Last updated: November 13, 2026
+        Effective date: September 1, 2026 · Last updated: December 21, 2026
       </p>
 
       <p>
@@ -42,16 +42,32 @@ export function PrivacyPolicyDocument() {
       </p>
 
       <p>
-        <strong>Contact details of deps and other performers.</strong> ShowBuz
-        lets you build a personal address book of deputies (&quot;deps&quot;) you
-        work with, including their name, phone number, email address, and the
-        instrument(s) they play. This information is entered by you, about other
-        individuals, for the purpose of contacting them regarding cover work. You
-        are responsible for having an appropriate basis (such as their consent to
-        be contacted, or an existing professional relationship) for storing and
-        using their contact details within the app. When a booking request is
-        sent to a dep, their name and contact details are used to deliver that
-        request via the message channels described below.
+        <strong>Contact details of deps and other performers.</strong> A chair
+        can save a dep&apos;s contact details so they can offer cover work.
+        ShowBuz is told those details by the chair. The address book can include
+        their name, phone number, email address, and the instrument(s) they play.
+        You are responsible for having an appropriate basis (such as their
+        consent to be contacted, or an existing professional relationship) for
+        storing and using their contact details within the app. When a booking
+        request is sent to a dep, their name and contact details are used to
+        deliver that request via the message channels described below.
+      </p>
+
+      <p>
+        <strong>Connecting a chair to a dep account.</strong> If a dep later
+        joins ShowBuz with the same proven mobile, or the same confirmed email,
+        ShowBuz can connect that chair to the account. The dep can stay on
+        WhatsApp: in Settings → Privacy → Connected chairs they can Disconnect
+        one chair, and that chair&apos;s asks then come by WhatsApp. They can
+        Reconnect that chair later. Connecting accounts does not share an
+        address or bank details.
+      </p>
+
+      <p>
+        <strong>Invoice details.</strong> ShowBuz does not ask for a home
+        address. The address a dep or chair types for themselves is the invoice
+        address in Payment &amp; Invoicing. Address and bank details are shared
+        when they invoice, not when accounts connect.
       </p>
 
       <p>
@@ -107,6 +123,10 @@ export function PrivacyPolicyDocument() {
         <li>
           To send booking requests, availability polls, and related messages to
           deps on your behalf, via SMS, WhatsApp, and/or email as applicable.
+        </li>
+        <li>
+          To match a new account to a chair&apos;s saved contact, using a proven
+          mobile or a confirmed email, and to connect that chair to the account.
         </li>
         <li>
           To sync your schedule with your device calendar, where enabled.
@@ -179,6 +199,15 @@ export function PrivacyPolicyDocument() {
           With a dep you contact, to the extent necessary to send them a booking
           request (they will see the show/performance details relevant to that
           request).
+        </li>
+        <li>
+          With a linked chair or dep, who can see booking contact details (name,
+          phone, and email). They cannot see a home address from the other
+          person&apos;s account.
+        </li>
+        <li>
+          With the person you invoice, when you send an invoice. That invoice
+          can include the address and bank details from Payment &amp; Invoicing.
         </li>
         <li>
           With a travel companion or family member you explicitly invite to share
