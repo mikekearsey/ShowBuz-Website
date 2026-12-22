@@ -1,19 +1,15 @@
 const answers = [
   {
     q: "My deps won't download another app.",
-    a: "They don't need to. They can answer on WhatsApp, and you'll still see the curtain sorted in your diary.",
+    a: "They don't need to. They can answer on WhatsApp, and it’ll still work the same way in your ShowBuz diary.",
   },
   {
     q: "What about Android?",
-    a: "It's iPhone only for now. Friends on Android can answer on WhatsApp, and it all works the same.",
-  },
-  {
-    q: "Is this replacing the band chat?",
-    a: "No. Keep that on WhatsApp for the chat and the jokes. ShowBuz keeps the bookings straight.",
+    a: "It's iPhone only for now. Players on Android can answer on WhatsApp, and it all works the same.",
   },
   {
     q: "Is my data safe?",
-    a: "Yes. Your details are stored securely, and only the people you work with on your shows can see them.",
+    a: "Yes. Your details are stored securely, and only the people you work with on your shows can see them. Your data is protected with bank-grade encryption and strict privacy controls, ensuring your information stays completely private and secure.",
   },
 ];
 

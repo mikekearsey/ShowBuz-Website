@@ -21,13 +21,13 @@ export function MockupHero() {
             </span>
           </h1>
           <p className="mt-phi-21 max-w-xl font-display text-xl font-bold tracking-tight text-pretty sm:text-2xl">
-            Deps sorted. Drama optional.
+            Every show, every dep, every invoice, all in one diary
           </p>
           <p className="mt-phi-13 max-w-xl text-lg leading-relaxed text-pretty text-muted">
             ShowBuz is the diary and dep app made for theatre musicians, in the
             West End and on tour. It was built in tandem with theatre musicians
-            who know the business inside-out. There&apos;s no more digging through WhatsApp
-            threads, emails and paper diaries to check who said yes. Every ask,
+            who know the business inside-out. There&apos;s no more digging through different messaging
+            threads, emails and diaries to check who said yes. Every ask,
             every reply and every booking is in one clear place.
           </p>
           <div className="mt-phi-34">
