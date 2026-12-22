@@ -12,10 +12,12 @@ export function PitSection() {
             apps weren&apos;t made for the way theatre runs work.
           </p>
           <p className="text-lg leading-relaxed text-pretty text-muted">
-            With ShowBuz, you pick the show and your dep, and the app sends the
-            message for you. They reply in the app or straight from WhatsApp,
-            and your diary updates on its own. You don&apos;t have to scroll
-            back through chats.
+            ShowBuz takes the whole process and brings everything together.
+            Every step of the process from show schedules, time off, booking
+            deps and invoicing are all taken care of in clear, easy steps. The
+            app can generate & email day off requests, ask, pencil and
+            confirm deps and send out automatic reminders on the day for peace
+            of mind.
           </p>
         </div>
       </div>

@@ -16,11 +16,11 @@ const syne = Syne({
 
 export const metadata: Metadata = {
   title: {
-    default: "ShowBuz — Deps sorted. Drama optional.",
+    default: "ShowBuz: Diary, deps & invoices for West End & touring musicians",
     template: "%s · ShowBuz",
   },
   description:
-    "Need a day off? Pick the show, pick your dep, and ShowBuz sends the message for you. They reply in the app or on WhatsApp.",
+    "Every show, every dep, every invoice, all in one diary. ShowBuz is the diary and dep app made for theatre musicians, in the West End and on tour.",
   keywords: [
     "ShowBuz",
     "West End",
@@ -30,9 +30,9 @@ export const metadata: Metadata = {
     "musician diary",
   ],
   openGraph: {
-    title: "ShowBuz — Deps sorted. Drama optional.",
+    title: "ShowBuz: Diary, deps & invoices for West End & touring musicians",
     description:
-      "Need a day off? Pick the show, pick your dep, and ShowBuz sends the message for you.",
+      "Every show, every dep, every invoice, all in one diary.",
     type: "website",
     locale: "en_GB",
   },

@@ -3,13 +3,13 @@ import { requestsShot, whatsappShot, widgetShot } from "./shots";
 
 const depFeatures: Feature[] = [
   {
-    title: "Happy on WhatsApp? Stay there.",
+    title: "Happy on WhatsApp? Not a problem.",
     body: "Say yes, no or hold it with the buttons in the message. You don't need to download anything.",
     shot: whatsappShot,
   },
   {
     title: "All your work in one list.",
-    body: "Every chair who books you is in one place.",
+    body: "Every chair who books you is in one place with full history of all requests.",
     shot: requestsShot,
   },
   {
@@ -18,7 +18,7 @@ const depFeatures: Feature[] = [
   },
   {
     title: "Keep track of your invoices.",
-    body: "ShowBuz builds the invoice after each show. You check it, preview the PDF, then tap Send.",
+    body: "ShowBuz builds the invoice after each show. Once you’re ready to invoice you check it, preview the PDF, then tap send… it’s really that simple! VAT, costume and onstage fees are all worked out automatically along with all names and addresses. Invoices & credit notes all have unique reference numbers and are downloadable as PDF, CSV or Xero compatible files for up to 6 years.",
   },
   {
     title: "Home screen widget.",
@@ -27,7 +27,7 @@ const depFeatures: Feature[] = [
   },
   {
     title: "Got your own chair too?",
-    body: "It's the same app and the same login. Book your deps and take your own bookings.",
+    body: "It's the same app and the same login. Book your deps and take your own bookings all in one place.",
   },
 ];
 

@@ -4,7 +4,6 @@ import {
   clashShot,
   createShowShot,
   datesShot,
-  holdShot,
   morningShot,
   sendCardShot,
   ticksShot,
@@ -12,38 +11,33 @@ import {
 
 const chairFeatures: Feature[] = [
   {
-    title: "Your show's already in there.",
-    body: 'Search for your show once and the full published schedule lands in your diary. It\'s kept up to date every day, in town or on tour. If a venue hasn\'t published a time yet, we say "times TBC" rather than guess.',
+    title: "Your schedule's already in there.",
+    body: "Search for your show once and the full published schedule lands in your diary. It's kept up to date every day, in town or on tour.",
     shot: createShowShot,
   },
   {
-    title: "See the whole run at once.",
-    body: "The Dates grid puts every curtain and every dep on one screen. Blue means you're waiting to hear. Amber means they're holding it. Green means they're booked. Red means they can't do it.",
+    title: "Scroll the whole run at once.",
+    body: "The Dates grid puts every curtain and every dep on one screen. Blue means you're waiting to hear. Amber means they're holding it. Green means they're confirmed.",
     shot: datesShot,
   },
   {
     title: "Check every message before it goes.",
-    body: "ShowBuz writes the message and shows it to you first. Happy? Tap send. Changed your mind? Tap ✕.",
+    body: "ShowBuz composes every message and shows a preview, then it’s just one simple tap to send.",
     shot: sendCardShot,
   },
   {
     title: "Know they've seen it.",
-    body: "Grey ticks mean it's gone. Blue ticks mean they've read it.",
+    body: "Send & read receipts so you can see the message status.",
     shot: ticksShot,
   },
   {
-    title: "Holds that stay put.",
-    body: "A hold stays until you book them or let them go, with a counter showing how long they've been holding. If they're still on hold 48 hours before the show you get a reminder.",
-    shot: holdShot,
-  },
-  {
     title: "Peace of mind on the day.",
-    body: "In the morning, ShowBuz checks in with your dep. Once they've tapped to re-confirm, the app updates automatically. If they haven't replied by 11am, we'll let you know, so there's plenty of time to sort it.",
+    body: "On the morning of a show you’ve booked a dep for ShowBuz will automatically send out a message to re-confirm them. You’ll see that they’ve responded in the app. There’s an alert if they haven't replied by 11am so there's plenty of time to sort it.",
     shot: morningShot,
   },
   {
     title: "See how the year is going.",
-    body: "Stats, under Deps, shows what you played, what a dep covered, sick days, holiday, and whether you are inside the deputy limit.",
+    body: "Stats shows what you played, what a dep covered, sick days, holiday, and whether you are inside the deputy limit.",
   },
   {
     title: "Works with the calendar you already use.",
@@ -69,7 +63,7 @@ export function ChairSection() {
           For chair-holders
         </p>
         <h2 className="max-w-3xl font-display text-3xl font-extrabold tracking-tight text-balance sm:text-4xl lg:text-5xl">
-          Your diary keeps itself. See who&apos;s covering, at a glance.
+          See the status of any date at a glance
         </h2>
         <FeatureList features={features} />
       </div>
