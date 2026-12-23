@@ -63,6 +63,7 @@ function CheckForm({ runId, date }: { runId: string; date?: string }) {
       action={checkTourStopAction}
       title="Checked"
       confirmLabel="Checked"
+      leadReason="false alarm"
     >
       <input type="hidden" name="runId" value={runId} />
       {date ? <input type="hidden" name="date" value={date} /> : null}
