@@ -170,7 +170,6 @@ export default async function AdminTourTimesPage({
   const venueJumps = snapshot.available ? snapshot.venueJumps : [];
   const bookingUnreadable = snapshot.available ? snapshot.bookingUnreadable : [];
   const threeCurtains = snapshot.available ? snapshot.threeCurtains : [];
-  const laterCount = snapshot.available ? snapshot.laterCount : 0;
   const filledToday = snapshot.available ? snapshot.filledToday : 0;
 
   // Read the draft switch per production shown here (any error → treated as OFF).
@@ -335,7 +334,7 @@ export default async function AdminTourTimesPage({
           <section className="admin-tour-times-section" aria-labelledby="tour-times-needs">
             <h2 id="tour-times-needs">Please type in times</h2>
             {needs.length === 0 ? (
-              <p className="admin-footnote">Nothing needs times in the next 8 weeks.</p>
+              <p className="admin-footnote">Nothing needs times.</p>
             ) : (
               <div className="admin-tour-times-list">
                 {needs.map((stop) => (
@@ -535,8 +534,7 @@ export default async function AdminTourTimesPage({
 
           <p className="admin-footnote admin-tour-times-footer">
             {filledToday} {filledToday === 1 ? "stop" : "stops"} filled automatically
-            today · {laterCount} further-out{" "}
-            {laterCount === 1 ? "stop" : "stops"} not on sale yet (no action).
+            today.
           </p>
         </>
       ) : null}
