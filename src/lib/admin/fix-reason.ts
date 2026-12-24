@@ -6,7 +6,7 @@ export const FIX_REASONS = [
   { id: "wrong time", label: "Wrong time" },
   { id: "duplicate", label: "Duplicate" },
   { id: "missing stop", label: "Missing stop" },
-  { id: "false alarm", label: "False alarm" },
+  { id: "false alarm", label: "False alarm – nothing changed" },
   { id: "no show", label: "No show" },
   { id: "other", label: "Other" },
 ] as const;
