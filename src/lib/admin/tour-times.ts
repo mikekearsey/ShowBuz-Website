@@ -182,7 +182,7 @@ export function eachRunDay(startDate: string, endDate: string): string[] {
 }
 
 export async function loadTourTimesAttention(
-  weeks = 8,
+  weeks = 520,
 ): Promise<TourTimesSnapshot> {
   let rows: RpcRow[];
   try {
@@ -200,7 +200,7 @@ export async function loadTourTimesAttention(
 }
 
 /** Tab badge; null when the RPC is not on this database yet. */
-export async function loadTourTimesTabCount(weeks = 8): Promise<number | null> {
+export async function loadTourTimesTabCount(weeks = 520): Promise<number | null> {
   try {
     const snap = await loadTourTimesAttention(weeks);
     if (!snap.available) return null;

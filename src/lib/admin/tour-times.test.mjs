@@ -88,7 +88,7 @@ describe("tour times dates", () => {
 });
 
 const SHARED_ATTENTION_LINE =
-  "1 need times · 1 robot disagrees · 1 official time has changed · 2 later than 8 weeks · 0 filled automatically today · 1 theatre name to check · 1 wrong theatre · 1 booking page could not be read · 1 day has 3 show times";
+  "1 need times · 1 robot disagrees · 1 official time has changed · 0 filled automatically today · 1 theatre name to check · 1 wrong theatre · 1 booking page could not be read · 1 day has 3 show times";
 
 describe("tour times list matches the daily email", () => {
   it("keeps every group the email counts, including a disagreement that is already past", () => {
@@ -141,7 +141,6 @@ describe("tour times list matches the daily email", () => {
       `${snap.needsTimes.length} need times`,
       `${snap.robotDisagrees.length} robot disagrees`,
       `${snap.officialChanged.length} official time has changed`,
-      `${snap.laterCount} later than 8 weeks`,
       `${snap.filledToday} filled automatically today`,
       `${snap.lookalikes.length} theatre name to check`,
       `${snap.venueJumps.length} wrong theatre`,

@@ -1,6 +1,6 @@
 import type { CatalogVenueRun } from "@/lib/admin/catalog";
 import { isHiddenTourStop } from "@/lib/admin/tour-stop-correction";
-import { londonYmd } from "@/lib/admin/london";
+import { londonTodayYmd, londonYmd } from "@/lib/admin/london";
 import { httpsUrl, isKnownPlatform } from "@/lib/admin/labels";
 import { isMissingSchema } from "@/lib/admin/schema";
 
@@ -303,6 +303,13 @@ export async function loadFlaggedNights(): Promise<FlaggedNightSnapshot> {
       return { available: false, nights: [] };
     }
   }
+
+  const today = londonTodayYmd();
+  nights = nights.filter((night) =>
+    londonYmd(night.starts_at) >= today &&
+    !night.duplicate_of &&
+    night.review_reason !== "duplicate_of"
+  );
 
   const productionIds = [...new Set(nights.map((night) => night.production_id))];
   const names = new Map<string, string>();
