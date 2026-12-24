@@ -1,5 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import {
   ADMIN_IDLE_COOKIE,
   ADMIN_IDLE_COOKIE_MAX_AGE_SEC,
@@ -10,6 +10,13 @@ import {
   parseIdleCookieValue,
 } from "@/lib/admin/admin-idle";
 import { isAllowedAdminEmail, adminCookieName } from "@/lib/admin/session";
+import {
+  clientIp,
+  recordWebsiteVisit,
+  shouldCountWebsiteVisit,
+  utcDay,
+  visitorHash,
+} from "@/lib/website-visit";
 
 function supabaseUrl(): string {
   return (
@@ -72,6 +79,24 @@ function loginRedirect(request: NextRequest, reason?: "idle") {
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (!pathname.startsWith("/admin")) {
+    if (
+      shouldCountWebsiteVisit({
+        method: request.method,
+        pathname,
+        userAgent: request.headers.get("user-agent") ?? "",
+        rsc: request.headers.get("rsc") === "1" ||
+          request.headers.get("next-router-prefetch") === "1",
+        accept: request.headers.get("accept") ?? "",
+      })
+    ) {
+      const day = utcDay();
+      const hash = await visitorHash({
+        ip: clientIp(request.headers),
+        userAgent: request.headers.get("user-agent") ?? "",
+        day,
+      });
+      after(() => recordWebsiteVisit({ day, visitorHash: hash }));
+    }
     return NextResponse.next();
   }
 
@@ -205,5 +230,9 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin", "/admin/:path*"],
+  matcher: [
+    "/admin",
+    "/admin/:path*",
+    "/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)",
+  ],
 };
