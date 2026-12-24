@@ -12,7 +12,7 @@ export function StoreButtons({ size = "md" }: StoreButtonsProps) {
       <a
         href="#download"
         className="inline-flex min-h-phi-55 w-full items-center justify-center gap-phi-13 rounded-xl bg-white px-phi-21 py-phi-13 text-black shadow-[0_0_0_1px_rgba(255,255,255,0.08)] transition hover:bg-zinc-100"
-        aria-label="Download ShowBuz on the App Store"
+        aria-label="Coming soon to the App Store"
       >
         <svg
           className={icon}
@@ -24,7 +24,7 @@ export function StoreButtons({ size = "md" }: StoreButtonsProps) {
         </svg>
         <span className="flex flex-col items-start leading-none">
           <span className={`${title} font-medium uppercase tracking-wider text-zinc-600`}>
-            Download on the
+            Coming soon to the
           </span>
           <span className={`${name} font-semibold tracking-tight`}>App Store</span>
         </span>

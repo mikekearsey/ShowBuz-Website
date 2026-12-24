@@ -24,12 +24,6 @@ export function Header() {
           <Link href="/#faq" className="hidden h-phi-55 items-center transition hover:text-foreground lg:inline-flex">
             Questions
           </Link>
-          <Link
-            href="/#download"
-            className="inline-flex h-phi-34 items-center rounded-full bg-linear-to-r from-buzz to-buzz-bright px-phi-13 text-sm font-semibold sm:px-phi-34 text-black shadow-[0_0_24px_rgb(255_140_26_/_0.28)] transition hover:brightness-110"
-          >
-            Download
-          </Link>
         </nav>
       </div>
     </header>
