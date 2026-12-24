@@ -1,6 +1,6 @@
 import { Logo } from "@/components/Logo";
 import { SHOW_PRICING } from "./pricing";
-import { GetStartedActions, ShotFrame } from "./MockupChrome";
+import { AppStoreComingSoon, ShotFrame } from "./MockupChrome";
 import { dayShot } from "./shots";
 
 export function MockupHero() {
@@ -31,7 +31,7 @@ export function MockupHero() {
             every reply and every booking is in one clear place.
           </p>
           <div className="mt-phi-34">
-            <GetStartedActions />
+            <AppStoreComingSoon />
           </div>
           {SHOW_PRICING ? (
             <p className="mt-phi-21 max-w-xl text-sm text-muted">
